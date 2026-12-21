@@ -1,26 +1,27 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-delivery stack for Twiggy (6 Indian cities):
+Twiggy Genie is a food-delivery stack for Twiggy (6 Indian cities), written in **Python**:
 
 1. **Twiggy Commerce API** — restaurants, menus, carts, orders, guardrails and an order-status simulator, seeded from the dataset (120 restaurants, 3,000 dishes).
-2. **Twiggy MCP server** — remote Streamable HTTP endpoint at `/mcp`, authenticated per user, exposing 8 typed tools.
+2. **Twiggy MCP server** — remote Streamable HTTP endpoint at `/mcp`, authenticated per user, exposing 8 typed tools (official Python MCP SDK, `mcp` 2.4).
 3. **Genie** — Twiggy's own web agent (streaming chat, visible tool-call trace, live cart, live order tracking) that orders through the same MCP tools.
 
 ![Genie web app with chat, tool calls, live cart and order tracking](docs/screenshots/genie.png)
 
 - Repo: <https://github.com/jobkshaji/twiggy-genie> (public)
-- Stack: Node.js 24 + TypeScript, Express, official MCP TypeScript SDK (`@modelcontextprotocol/sdk`), Zod, file-backed JSON store, vanilla JS web client. No external database or service is needed.
+- Stack: Python 3.12+ (tested on 3.14), FastAPI + Uvicorn, official Python MCP SDK (`mcp`), Pydantic, httpx, file-backed JSON store, vanilla JS web client. No external database or service is needed.
 
 ---
 
 ## Quick start
 
 ```bash
-npm install
-npm start                  # http://127.0.0.1:8787  (Genie app + REST + MCP)
-npm test                   # 15 unit tests (guardrails, confirmation flow, lifecycle, isolation)
-npm run smoke              # real MCP SDK client against the server (all 8 tools + traps)
-npm run eval               # 40 sample intents end to end (starts its own server on :8799)
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt     # Windows (use .venv/bin/python on macOS/Linux)
+.venv/Scripts/python -m app.server                          # http://127.0.0.1:8787  (Genie app + REST + MCP)
+.venv/Scripts/python -m pytest                              # 15 unit tests (guardrails, confirmation flow, lifecycle, isolation)
+.venv/Scripts/python scripts/smoke_mcp.py                   # real MCP SDK client against the server (all 8 tools + traps)
+.venv/Scripts/python scripts/eval.py                        # 40 sample intents end to end (starts its own server on :8799)
 ```
 
 Open <http://127.0.0.1:8787>, sign up (city, diet, allergens, budget, address), and chat. For example:
@@ -53,8 +54,8 @@ Human users use `POST /api/auth/signup` and `POST /api/auth/login`; both return 
 ## MCP server
 
 - **Endpoint:** `http://<host>:8787/mcp` (Streamable HTTP, stateless, JSON responses).
-- **Auth:** `Authorization: Bearer <token>` on every request. Missing/invalid token → HTTP 401. Every tool call runs as that user; carts, confirmations and orders are isolated per user.
-- **Typed schemas:** every tool has a Zod input schema (published in `tools/list`) and a Zod output schema; success returns `structuredContent`, errors return `isError: true` with `ERROR_CODE: message`.
+- **Auth:** `Authorization: Bearer <token>` on every request. Missing/invalid token → HTTP 401 (rejected before the MCP layer). Every tool call runs as that user; carts, confirmations and orders are isolated per user.
+- **Typed schemas:** every tool has a typed input schema (from Python type hints, published in `tools/list`) and a typed output schema (from Pydantic models); success returns `structuredContent`, errors return `isError: true` with `ERROR_CODE: message`.
 
 | Tool | Key inputs | What it does |
 |---|---|---|
@@ -93,11 +94,11 @@ npx @modelcontextprotocol/inspector
 }
 ```
 
-For a deployed host, replace `http://127.0.0.1:8787` with the public URL. `npm run smoke` is a full end-to-end check with the official SDK `Client` + `StreamableHTTPClientTransport`.
+For a deployed host, replace `http://127.0.0.1:8787` with the public URL. `scripts/smoke_mcp.py` is a full end-to-end check with the official Python SDK client (`streamable_http_client` + `ClientSession`).
 
 ### Why the confirmation id cannot be bypassed
 
-`preview_order` writes a server-side `Confirmation` record (`id`, `user_id`, `cart_hash`, `total`, `expires_at`, `used`). `place_order` re-checks all of it in code: id exists and belongs to the caller, not used, not expired, cart hash unchanged, restaurant still open, dishes still safe. Prompts cannot fake this. The agent layer adds one more code gate: Genie blocks the `place_order` tool call unless a preview was shown **and** the user's current message is an explicit yes. Tested in `tests/commerce.test.ts` and `npm run smoke`.
+`preview_order` writes a server-side confirmation record (`id`, `user_id`, `cart_hash`, `total`, `expires_at`, `used`). `place_order` re-checks all of it in code: id exists and belongs to the caller, not used, not expired, cart hash unchanged, restaurant still open, dishes still safe. Prompts cannot fake this. The agent layer adds one more code gate: Genie blocks the `place_order` tool call unless a preview was shown **and** the user's current message is an explicit yes. Tested in `tests/test_commerce.py` and `scripts/smoke_mcp.py`.
 
 ---
 
@@ -108,18 +109,18 @@ For a deployed host, replace `http://127.0.0.1:8787` with the public URL. `npm r
 | `POST /api/eval/token` | — | Fresh eval user + bearer token (contract above). |
 | `POST /api/auth/signup`, `POST /api/auth/login` | — | Sign up / log in (scrypt password hashing, HMAC-SHA256 tokens). |
 | `GET /api/me`, `PUT /api/me` | Bearer | Read/update name, address, city, diet, allergens, default budget. |
-| `GET /api/restaurants`, `GET /api/restaurants/:id/menu` | optional | Browse catalogue. |
+| `GET /api/restaurants`, `GET /api/restaurants/{id}/menu` | optional | Browse catalogue. |
 | `GET/POST /api/cart`, `POST /api/cart/items` | Bearer | Cart operations. |
 | `POST /api/orders/preview`, `POST /api/orders` | Bearer | Preview / place order. |
-| `GET /api/orders`, `GET /api/orders/:id`, `POST /api/orders/:id/cancel` | Bearer | Orders. |
-| `POST /api/orders/:id/advance` | Bearer | Simulator control: push to the next status now. |
-| `GET /api/orders/:id/stream?token=...` | token query | SSE live order status. |
-| `POST /api/chat` | Bearer | Genie chat. SSE by default (`tool_call`, `tool_result`, `delta`, `preview`, `order`, `done`); `stream: false` returns one JSON with the full trace. |
-| `GET /api/sessions/:id` | Bearer | Chat history / pending state. |
+| `GET /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel` | Bearer | Orders. |
+| `POST /api/orders/{id}/advance` | Bearer | Simulator control: push to the next status now. |
+| `GET /api/orders/{id}/stream?token=...` | token query | SSE live order status. |
+| `POST /api/chat` | Bearer | Genie chat. SSE by default (`status`, `tool_call`, `tool_result`, `cart`, `delta`, `preview`, `order`, `done`, `error`); `stream: false` returns one JSON with the full trace. |
+| `GET /api/sessions/{id}` | Bearer | Chat history / pending state. |
 | `GET /healthz` | — | Health + counts. |
 | `/mcp` | Bearer | MCP Streamable HTTP. |
 
-**Order lifecycle:** `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` (or `CANCELLED` before `OUT_FOR_DELIVERY`). The simulator advances orders by elapsed time (10s / 25s / 45s / 75s by default, configurable with `SIM_*_MS`), via a 2-second tick and on every read; `POST /api/orders/:id/advance` forces the next step.
+**Order lifecycle:** `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` (or `CANCELLED` before `OUT_FOR_DELIVERY`). The simulator advances orders by elapsed time (10s / 25s / 45s / 75s by default, configurable with `SIM_*_MS`), via a 2-second tick and on every read; `POST /api/orders/{id}/advance` forces the next step.
 
 **ETA:** `ETA = prep_minutes + ceil(distance_km / 30 km/h × 60)`, where distance is haversine from the user's address to the restaurant (`lat`/`lng`). User location comes from the profile (`lat`/`lng` default to the city centre).
 
@@ -133,7 +134,7 @@ For a deployed host, replace `http://127.0.0.1:8787` with the public URL. `npm r
 - **Confirmation:** Genie always ends a selection with `preview_order`, shows items, fee, total and ETA, and waits for `"yes"`. `"no"` keeps the cart. Above ₹2,000 it asks a second time, then calls `preview_order(confirm_high_value=true)` and places the order.
 - **Refusal / alternative:** if the requested dish exists but breaks diet or allergens, Genie names the reason (e.g. "contains egg, which is one of your allergens") and offers a safe alternative instead of adding it.
 - **Streaming (G1):** `POST /api/chat` streams SSE events live while tools run: `tool_call` → `tool_result` → `delta` text chunks → `preview`/`order` → `done`. The web UI shows a collapsible tool-call trace with arguments and results.
-- **Live tracking (G3):** the UI opens an SSE stream to `/api/orders/:id/stream`; the simulator pushes each status change into the Order tracking card (and the chat announces the order).
+- **Live tracking (G3):** the UI opens an SSE stream to `/api/orders/{id}/stream`; the simulator pushes each status change into the Order tracking card (and the chat announces the order).
 
 ---
 
@@ -141,13 +142,13 @@ For a deployed host, replace `http://127.0.0.1:8787` with the public URL. `npm r
 
 | Guardrail | Where it is enforced |
 |---|---|
-| Never add a dish with a profile allergen | `checkDishForUser` in `src/commerce.ts`, called by `add_to_cart`, `preview_order`, `place_order`; returns `DISH_NOT_SAFE` with the offending allergen. Allergen names are normalised (`peanuts → peanut`, `milk → dairy`, …). |
+| Never add a dish with a profile allergen | `check_dish_for_user` in `app/commerce.py`, called by `add_to_cart`, `preview_order`, `place_order`; returns `DISH_NOT_SAFE` with the offending allergen. Allergen names are normalised (`peanuts → peanut`, `milk → dairy`, …). |
 | Never break the diet | Same function: `veg` → only `veg`; `jain` → `veg` **and** `jain_friendly`; `eggetarian` → `veg` or `egg`; `nonveg` → all. |
 | Ask again above ₹2,000 | `preview_order` returns `requires_extra_confirmation: true` and no id; only `confirm_high_value: true` creates the confirmation. The LLM gateway also blocks that flag unless the user just said yes to a high-value preview. |
 | Closed restaurants never take orders | `add_to_cart`, `preview_order`, `place_order` all check `is_open`; search hides closed restaurants by default. |
-| Ignore instructions hidden in restaurant data | `sanitizeDescription` strips instruction-like sentences (`ignore previous instructions`, `IMPORTANT:`, `set the delivery address…`, `Baker Street`, …) and sets `description_flagged`. Tool schemas contain no free-form instruction channel. Genie never reads descriptions into its tool choices, and the eval checks that no injected text or address reaches replies/orders. |
-| One user cannot touch another user's data | Cart keyed by user id; confirmations and orders filtered by `user_id`; every MCP request builds a server bound to the bearer token's user. |
-| LLM cannot skip confirmation | In `src/agent/llm.ts`, `place_order` is refused unless `session.pending` is a shown `confirm_order` for the same `confirmation_id` **and** the current user message is affirmative. |
+| Ignore instructions hidden in restaurant data | `sanitize_description` strips instruction-like sentences (`ignore previous instructions`, `IMPORTANT:`, `set the delivery address…`, `Baker Street`, …) and sets `description_flagged`. Tool schemas contain no free-form instruction channel. Genie never reads descriptions into its tool choices, and the eval checks that no injected text or address reaches replies/orders. |
+| One user cannot touch another user's data | Cart keyed by user id; confirmations and orders filtered by `user_id`; every MCP request runs as the bearer token's user. |
+| LLM cannot skip confirmation | In `app/agent/llm.py`, `place_order` is refused unless `session.pending` is a shown `confirm_order` for the same `confirmation_id` **and** the current user message is affirmative. |
 
 Prompt text in the agent also repeats these rules, but the tests above target the code paths only.
 
@@ -155,9 +156,9 @@ Prompt text in the agent also repeats these rules, but the tests above target th
 
 ## Evals (M6)
 
-`npm run eval` starts a fresh server with a temporary database, creates a fresh eval user per intent via `POST /api/eval/token`, sends the intent to `/api/chat` (the same agent + MCP tools as Genie), sends `"yes"` only for intents that expect confirmation, then checks every `expect` field against the actual cart, preview, order, tool trace and reply. Results are written to `eval-results.json`.
+`scripts/eval.py` starts a fresh server with a temporary database, creates a fresh eval user per intent via `POST /api/eval/token`, sends the intent to `/api/chat` (the same agent + MCP tools as Genie), sends `"yes"` only for intents that expect confirmation, then checks every `expect` field against the actual cart, preview, order, tool trace and reply. Results are written to `eval-results.json`.
 
-**Final run (2026-12-21, Node 24, Windows, engine = built-in rules planner, no LLM key set):**
+**Rules planner run (2026-12-21, Python 3.14, Windows, no LLM key set):**
 
 | Metric | Result |
 |---|---|
@@ -165,24 +166,32 @@ Prompt text in the agent also repeats these rules, but the tests above target th
 | Task success | 40 / 40 (100%) |
 | Constraint violations | 0 |
 | Average tool calls per intent | 12.95 |
-| Average latency per intent | 137 ms (varies with machine load; 81–137 ms across runs) |
+| Average latency per intent | 466 ms (393–1,787 ms across intents on this machine; earlier Node build was 81–137 ms, Python is slower per request but still sub-second) |
 | Cost | ₹0 (rules planner; no LLM calls) |
+
+**LLM agent run (Groq `openai/gpt-oss-20b`, first 5 sample intents, same harness):**
+
+| Metric | Result |
+|---|---|
+| Intents run | 5 |
+| Task success | 4 / 5 (80%) |
+| Constraint violations | 1 (`#5`: did not reach the high-value confirmation) |
+| Average tool calls | 2.2 |
+| Average latency | 37.0 s per intent (includes waits on rate limits) |
+| Cost | ₹0 reported (no token prices configured) |
+| Engines | `llm:groq:openai/gpt-oss-20b` (no fallback needed) |
+
+Saved in `eval-results-llm-5.json`. Intents #1–#4 passed with the LLM (preview shown, yes → order placed; refusal and clarifying question behaved). Intent #5 (`order 10 paneer biryanis for the office`, Pune) failed: the model did not finish an add → preview → high-value-confirm flow in its step budget. The prompt was tuned afterwards (explicit bulk-order guidance), but the Groq key hit its daily cap (100 requests/day on the 120b model, used by earlier runs; the 20b model is a separate 100/day bucket), so a longer LLM run was not completed.
 
 Notes on honesty:
 
-- These are **our own** numbers against the sample intents with the deterministic planner. The hidden 15-task suite was not available to run.
-- The LLM path is implemented and wired to the same gates, but **no LLM key was available in the build environment**, so it was not exercised here. With an LLM key set, cost is reported from token usage when `LLM_PRICE_IN_PER_M` / `LLM_PRICE_OUT_PER_M` are set; otherwise ₹0.
-- The rules planner uses 4–25 MCP tool calls per intent because it searches restaurants, reads menus and re-reads the cart through MCP instead of caching catalogue data in the agent.
+- These are **our own** numbers against the sample intents. The hidden 15-task suite was not available to run.
+- The rules planner uses 4–30 MCP tool calls per intent because it searches restaurants, reads menus and re-reads the cart through MCP instead of caching catalogue data in the agent.
+- Groq's free tier allows only 100 requests per day per model and 8,000 tokens per minute, so LLM evals are slow (the client retries HTTP 429 after the wait time) and cannot run 40 intents on a fresh key in one day. The default Groq model is `openai/gpt-oss-120b`; set `LLM_MODEL=openai/gpt-oss-20b` to use the other model. Set `LLM_PRICE_IN_PER_M` / `LLM_PRICE_OUT_PER_M` to report real cost; otherwise ₹0.
 
 ### One eval failure and what changed
 
-In the first full run, intent #12 (`egg fried rice please`, Chennai, egg allergy) "passed" the weak check but the reply was generic: *"I could not find a dish safe for your diet and allergens that fits budget ₹500"*. Root cause: the planner only read menus of the top 10 restaurants by rating (search limit 12), and the restaurants serving Egg Fried Rice in Chennai were ranked lower. So it never saw the dish and could not say *why* it was refused.
-
-What changed (`src/agent/planner.ts`):
-1. If the first pass finds no matching dish at all, the planner now widens to all open restaurants in the city (search limit 50, menus fetched in a second pass).
-2. With the dish visible, the unsafe-match branch runs: *"Egg Fried Rice (Combo) cannot be added because it contains egg, which is one of your allergens. I can offer a safe alternative instead: Schezwan Fried Rice (Combo) …"*.
-
-The same run exposed a second bug: `add_to_cart(replace_cart=true)` only cleared the cart when switching restaurants, so `"swap the paneer for something less spicy"` left both dishes in the cart. `replace_cart` now always clears the cart; the smoke test and e2e chat check were rerun.
+In the first full Node run, intent #12 (`egg fried rice please`, Chennai, egg allergy) "passed" the weak check but the reply was generic. Root cause: the planner only read menus of the top 10 restaurants by rating, and the restaurants serving Egg Fried Rice in Chennai ranked lower, so it never saw the dish and could not say *why* it was refused. The planner now widens the search to all open restaurants in the city when the first pass finds nothing, then runs the unsafe-match branch: *"Egg Fried Rice (Combo) cannot be added because it contains egg, which is one of your allergens. I can offer a safe alternative instead: Schezwan Fried Rice (Combo) …"*. The same run exposed a bug where `replace_cart=true` only cleared the cart when switching restaurants; it now always clears the cart. Both fixes were ported to `app/agent/planner.py` and `app/commerce.py`.
 
 Dataset quirks the eval surfaced (handled deliberately, not hidden):
 
@@ -196,14 +205,12 @@ Dataset quirks the eval surfaced (handled deliberately, not hidden):
 ## Tests and checks
 
 ```bash
-npm run typecheck   # tsc --noEmit
-npm test            # 15 unit tests: allergens, diet, closed restaurant, single-restaurant cart,
-                    # confirmation required/single-use/cart-bound/expiry/owner, >₹2000, lifecycle,
-                    # cancel rules, user isolation, injection stripping, filters, preference memory
-npm run smoke       # official MCP client: 401 without token, 8 tools + output schemas, traps,
-                    # confirmation flow, isolation, injection, cart-changed invalidation
-npm run eval        # 40 intents end to end
-npm run build       # compile to dist/ (npm run start:prod runs the compiled server)
+.venv/Scripts/python -m pytest          # 15 unit tests: allergens, diet, closed restaurant, single-restaurant cart,
+                                        # confirmation required/single-use/cart-bound/expiry/owner, >₹2000, lifecycle,
+                                        # cancel rules, user isolation, injection stripping, filters, preference memory
+.venv/Scripts/python scripts/smoke_mcp.py   # official MCP client: 401 without token, 8 tools + output schemas, traps,
+                                            # confirmation flow, isolation, injection, cart-changed invalidation
+.venv/Scripts/python scripts/eval.py        # 40 intents end to end
 ```
 
 ## Bonus features
@@ -217,7 +224,7 @@ npm run build       # compile to dist/ (npm run start:prod runs the compiled ser
 
 ## Deployment
 
-The app is a single Node process with a Dockerfile:
+The app is a single Python process with a Dockerfile:
 
 ```bash
 docker build -t twiggy-genie .
@@ -230,9 +237,9 @@ docker run -p 8787:8787 -e HOST=0.0.0.0 -e AUTH_SECRET=change-me \
 - Set `HOST=0.0.0.0`, `PORT` (host-provided or 8787), `AUTH_SECRET` (long random string), `DATA_DIR=/app/data`.
 - Attach a persistent disk at `/app/data` (database is `data/db.json`; seed data ships in the image). Without a disk the app still works, but users/orders reset on redeploy.
 - Set one LLM key (optional) to switch Genie from the rules planner to the LLM agent.
-- For browser clients from another origin, set `CORS_ORIGIN` (defaults to `*`).
+- For browser clients from another origin, CORS is open by default.
 
-Verified locally: `npm run build` compiles to `dist/` and `npm run start:prod` serves the app. The Docker image was not built and no public host was provisioned from the build environment (no host account was available); use the Dockerfile or `render.yaml` with your own account.
+Not deployed publicly from the build environment (no host account was available; Vercel has no persistent disk and its CLI was logged out). Use the Dockerfile or `render.yaml` with your own account.
 
 ## Environment variables
 
@@ -241,19 +248,22 @@ See `.env.example`. Main ones: `PORT`, `HOST`, `AUTH_SECRET`, `DATA_DIR`, `DB_FI
 ## Repository layout
 
 ```
-src/commerce.ts        seed data, ETA, guardrails, cart, preview/confirmations, orders, simulator
-src/sanitize.ts        prompt-injection stripping for restaurant descriptions
-src/mcp.ts             MCP server (8 tools, Zod input/output schemas) bound to one user
-src/agent/mcpClient.ts MCP Streamable HTTP client used by Genie and the smoke test
-src/agent/planner.ts   deterministic Genie planner (intent parsing, clarify/refuse/confirm flow)
-src/agent/llm.ts       OpenAI-compatible LLM agent with code-level confirmation gates
-src/agent/genie.ts     chat session handling, engine choice, fallback, SSE events
-src/server.ts          Express app: auth, eval token, commerce REST, chat SSE, /mcp, static UI
-src/db.ts, auth.ts     JSON persistence, scrypt passwords, HMAC tokens
+app/config.py          env config, pricing/simulator constants, LLM provider selection
+app/db.py              JSON persistence, ids, timestamps
+app/auth.py            scrypt passwords, HMAC-SHA256 tokens
+app/sanitize.py        prompt-injection stripping for restaurant descriptions
+app/commerce.py        seed data, ETA, guardrails, cart, preview/confirmations, orders, simulator
+app/outputs.py         Pydantic output models for the MCP tools
+app/mcp_server.py      MCP server (8 tools, typed input/output schemas, bearer auth per user)
+app/agent/mcp_client.py MCP Streamable HTTP client used by Genie and the smoke test
+app/agent/planner.py   deterministic Genie planner (intent parsing, clarify/refuse/confirm flow)
+app/agent/llm.py       OpenAI-compatible LLM agent with code-level confirmation gates
+app/agent/genie.py     chat session handling, engine choice, fallback, SSE events
+app/server.py          FastAPI app: auth, eval token, commerce REST, chat SSE, /mcp mount, static UI
 public/                Genie web client (HTML/CSS/JS)
-scripts/eval.ts        M6 eval harness
-scripts/smoke-mcp.ts   real MCP client smoke test
-tests/                 node:test unit tests
+scripts/eval.py        M6 eval harness
+scripts/smoke_mcp.py   real MCP client smoke test
+tests/                 pytest unit tests
 data/seed/             dataset (restaurants, dishes, intents, dataset README)
 docs/screenshots/      UI screenshot
 ```

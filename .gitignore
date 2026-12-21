@@ -1,6 +1,9 @@
-node_modules/
-dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 data/db.json
+data/llm-db.json
 data/dev-db.json
 data/db.json.*.tmp
 eval-results.local.json
