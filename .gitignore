@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/db.json
+data/dev-db.json
+data/db.json.*.tmp
+eval-results.local.json
+.env
+.env.local
+*.log

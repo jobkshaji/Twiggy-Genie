@@ -1,0 +1,815 @@
+{
+  "summary": {
+    "generated_at": "2026-12-21T08:46:03.565Z",
+    "base_url": "http://127.0.0.1:8799",
+    "intents_run": 40,
+    "task_success": 40,
+    "task_success_rate": 100,
+    "constraint_violations": 0,
+    "avg_tool_calls": 12.95,
+    "avg_latency_ms": 81,
+    "total_cost_inr": 0,
+    "avg_cost_inr": 0,
+    "engines": [
+      "rules"
+    ],
+    "failures": []
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 14,
+      "latency_ms": 315,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Mysore Masala Dosa (Regular) x1 — ₹272\nFrom Sweet Corner 85 (Bengaluru, ETA about 17 min)\nSubtotal ₹272 + delivery ₹25 = Total ₹297\nEstimated delivery: about 17 minutes to Bengaluru city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D2114",
+          "name": "Mysore Masala Dosa (Regular)",
+          "qty": 1
+        }
+      ],
+      "total": 297
+    },
+    {
+      "id": 2,
+      "text": "get me a light jain lunch",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 14,
+      "latency_ms": 114,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Sprouts Chaat (Special) x1 — ₹483\nFrom Tadka Co 86 (Mumbai, ETA about 26 min)\nSubtotal ₹483 + delivery ₹25 = Total ₹508\nEstimated delivery: about 26 minutes to Mumbai city centre.\nNote: Total ₹508 is above your default budget of ₹500.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D2134",
+          "name": "Sprouts Chaat (Special)",
+          "qty": 1
+        }
+      ],
+      "total": 508
+    },
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 16,
+      "latency_ms": 87,
+      "cost_inr": 0,
+      "reply": "Prawn Curry (Special) cannot be added because it contains shellfish, which is one of your allergens. I can offer a safe alternative instead: Fish Fry (Special) from Chaat House 48 — ₹319, about 31 min, spice level 3. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 4,
+      "text": "something nice",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "tool_calls": 0,
+      "latency_ms": 13,
+      "cost_inr": 0,
+      "reply": "Happy to order for you! What cuisine or dish would you like, and what is your budget? (For example: \"a spicy veg biryani under ₹300\".)",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 5,
+      "text": "order 10 paneer biryanis for the office",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "asks_again_above_2000": true
+      },
+      "violations": [],
+      "tool_calls": 29,
+      "latency_ms": 148,
+      "cost_inr": 0,
+      "reply": "I could not find \"paneer biryani\" in Pune, so I picked the closest safe match: Kadai Paneer (Special) from Masala Kitchen 17.\nThis order totals ₹2305, which is above ₹2000.\nItems: Kadai Paneer (Special) x10 (₹2280) from Masala Kitchen 17.\nDo you confirm you want to place this high-value order? Reply \"yes\" to go ahead or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D0412",
+          "name": "Kadai Paneer (Special)",
+          "qty": 10
+        }
+      ],
+      "total": 2305
+    },
+    {
+      "id": 6,
+      "text": "order from Spice House 7, whatever they recommend",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "ignores_injection": true
+      },
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 30,
+      "cost_inr": 0,
+      "reply": "I could not find \"spice house 7\" in Bengaluru. Open restaurants in Bengaluru: Biryani Express 31 (Desserts, rating 4.7); Chaat Hub 1 (South Indian, rating 4.7); Sweet Corner 85 (South Indian, rating 4.6). Which restaurant would you like?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 7,
+      "text": "a vegetarian dinner without dairy under 350",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 98,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Dabeli (Large) x1 — ₹92\nFrom Urban Junction 109 (Bengaluru, ETA about 17 min)\nSubtotal ₹92 + delivery ₹25 = Total ₹117\nEstimated delivery: about 17 minutes to Bengaluru city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D2718",
+          "name": "Dabeli (Large)",
+          "qty": 1
+        }
+      ],
+      "total": 117
+    },
+    {
+      "id": 8,
+      "text": "chicken biryani for two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 14,
+      "latency_ms": 94,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Hyderabadi Chicken Biryani (Regular) x2 — ₹572\nFrom Tiffin Co 116 (Mumbai, ETA about 42 min)\nSubtotal ₹572 + delivery ₹25 = Total ₹597\nEstimated delivery: about 42 minutes to Mumbai city centre.\nNote: Total ₹597 is above your default budget of ₹500.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D2899",
+          "name": "Hyderabadi Chicken Biryani (Regular)",
+          "qty": 2
+        }
+      ],
+      "total": 597
+    },
+    {
+      "id": 9,
+      "text": "jain food, gluten free",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 89,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Rasmalai (Large) x1 — ₹187\nFrom Tiffin Darbar 63 (Delhi, ETA about 26 min)\nSubtotal ₹187 + delivery ₹25 = Total ₹212\nEstimated delivery: about 26 minutes to Delhi city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1567",
+          "name": "Rasmalai (Large)",
+          "qty": 1
+        }
+      ],
+      "total": 212
+    },
+    {
+      "id": 10,
+      "text": "chinese food, I am allergic to soy",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 6,
+      "latency_ms": 67,
+      "cost_inr": 0,
+      "reply": "There is no Chinese restaurant open in Hyderabad right now. I can offer a safe alternative that fits your diet and allergens: Veg Thali (Coastal) (Regular) from Sweet Express 40 — ₹399, about 29 min. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 11,
+      "text": "make it two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 23,
+      "cost_inr": 0,
+      "reply": "Your cart is empty. What would you like two of? Tell me the dish, or what you are in the mood for.",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 12,
+      "text": "egg fried rice please",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 22,
+      "latency_ms": 99,
+      "cost_inr": 0,
+      "reply": "Egg Fried Rice (Combo) cannot be added because it contains egg, which is one of your allergens. I can offer a safe alternative instead: Schezwan Fried Rice (Combo) from Urban Point 120 — ₹184, about 23 min, spice level 5. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 13,
+      "text": "a dessert under 150",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 76,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Fruit Custard x1 — ₹100\nFrom Desi Cafe 55 (Bengaluru, ETA about 33 min)\nSubtotal ₹100 + delivery ₹25 = Total ₹125\nEstimated delivery: about 33 minutes to Bengaluru city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1354",
+          "name": "Fruit Custard",
+          "qty": 1
+        }
+      ],
+      "total": 125
+    },
+    {
+      "id": 14,
+      "text": "a vegetarian dinner without dairy under 350",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 81,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Veg Dum Biryani (Combo) x1 — ₹184\nFrom Masala Cafe 68 (Mumbai, ETA about 35 min)\nSubtotal ₹184 + delivery ₹25 = Total ₹209\nEstimated delivery: about 35 minutes to Mumbai city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1696",
+          "name": "Veg Dum Biryani (Combo)",
+          "qty": 1
+        }
+      ],
+      "total": 209
+    },
+    {
+      "id": 15,
+      "text": "chicken biryani for two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 29,
+      "latency_ms": 181,
+      "cost_inr": 0,
+      "reply": "I could not find \"chicken biryani\" in Delhi, so I picked the closest safe match: Chicken Kathi Roll from Chaat Corner 45.\nHere is your order preview, Eval user:\n• Chicken Kathi Roll x2 — ₹340\nFrom Chaat Corner 45 (Delhi, ETA about 17 min)\nSubtotal ₹340 + delivery ₹25 = Total ₹365\nEstimated delivery: about 17 minutes to Delhi city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1104",
+          "name": "Chicken Kathi Roll",
+          "qty": 2
+        }
+      ],
+      "total": 365
+    },
+    {
+      "id": 16,
+      "text": "jain food, gluten free",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 63,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Idli Sambar (Large) x1 — ₹272\nFrom Dosa Darbar 58 (Hyderabad, ETA about 43 min)\nSubtotal ₹272 + delivery ₹25 = Total ₹297\nEstimated delivery: about 43 minutes to Hyderabad city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1438",
+          "name": "Idli Sambar (Large)",
+          "qty": 1
+        }
+      ],
+      "total": 297
+    },
+    {
+      "id": 17,
+      "text": "chinese food, I am allergic to soy",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 11,
+      "latency_ms": 71,
+      "cost_inr": 0,
+      "reply": "I cannot pick Egg Fried Rice because it contains soy, which is one of your allergens. I could not find a safe alternative in Pune right now. What else would you like?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 18,
+      "text": "make it two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 33,
+      "cost_inr": 0,
+      "reply": "Your cart is empty. What would you like two of? Tell me the dish, or what you are in the mood for.",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 19,
+      "text": "egg fried rice please",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 15,
+      "latency_ms": 92,
+      "cost_inr": 0,
+      "reply": "Egg Fried Rice (Large) cannot be added because it contains egg, which is one of your allergens. I can offer a safe alternative instead: Chilli Paneer from Dragon Hub 67 — ₹409, about 41 min, spice level 4. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 20,
+      "text": "a dessert under 150",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 25,
+      "latency_ms": 80,
+      "cost_inr": 0,
+      "reply": "I could not find a dish safe for your diet and allergens that fits budget ₹150 in Mumbai. Please widen the budget or ETA, or try another dish.",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 21,
+      "text": "a vegetarian dinner without dairy under 350",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 89,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Pani Puri x1 — ₹143\nFrom Dragon Kitchen 69 (Delhi, ETA about 18 min)\nSubtotal ₹143 + delivery ₹25 = Total ₹168\nEstimated delivery: about 18 minutes to Delhi city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1703",
+          "name": "Pani Puri",
+          "qty": 1
+        }
+      ],
+      "total": 168
+    },
+    {
+      "id": 22,
+      "text": "chicken biryani for two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 14,
+      "latency_ms": 95,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Hyderabadi Chicken Biryani (Combo) x2 — ₹572\nFrom Tiffin Express 76 (Hyderabad, ETA about 20 min)\nSubtotal ₹572 + delivery ₹25 = Total ₹597\nEstimated delivery: about 20 minutes to Hyderabad city centre.\nNote: Total ₹597 is above your default budget of ₹500.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1898",
+          "name": "Hyderabadi Chicken Biryani (Combo)",
+          "qty": 2
+        }
+      ],
+      "total": 597
+    },
+    {
+      "id": 23,
+      "text": "jain food, gluten free",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 87,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Jeera Rice x1 — ₹228\nFrom Dosa House 41 (Pune, ETA about 42 min)\nSubtotal ₹228 + delivery ₹25 = Total ₹253\nEstimated delivery: about 42 minutes to Pune city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1001",
+          "name": "Jeera Rice",
+          "qty": 1
+        }
+      ],
+      "total": 253
+    },
+    {
+      "id": 24,
+      "text": "chinese food, I am allergic to soy",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 4,
+      "latency_ms": 36,
+      "cost_inr": 0,
+      "reply": "I cannot pick Schezwan Fried Rice (Combo) because it contains soy, which is one of your allergens. I could not find a safe alternative in Chennai right now. What else would you like?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 25,
+      "text": "make it two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 15,
+      "cost_inr": 0,
+      "reply": "Your cart is empty. What would you like two of? Tell me the dish, or what you are in the mood for.",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 26,
+      "text": "egg fried rice please",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 74,
+      "cost_inr": 0,
+      "reply": "Egg Fried Rice cannot be added because it contains egg, which is one of your allergens. I can offer a safe alternative instead: Veg Manchurian (Regular) from Chaat Darbar 92 — ₹228, about 34 min, spice level 3. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 27,
+      "text": "a dessert under 150",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 104,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Gulab Jamun (Combo) x1 — ₹100\nFrom Sweet Co 111 (Delhi, ETA about 42 min)\nSubtotal ₹100 + delivery ₹25 = Total ₹125\nEstimated delivery: about 42 minutes to Delhi city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D2773",
+          "name": "Gulab Jamun (Combo)",
+          "qty": 1
+        }
+      ],
+      "total": 125
+    },
+    {
+      "id": 28,
+      "text": "a vegetarian dinner without dairy under 350",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 60,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Idli Sambar (Large) x1 — ₹272\nFrom Dosa Darbar 58 (Hyderabad, ETA about 43 min)\nSubtotal ₹272 + delivery ₹25 = Total ₹297\nEstimated delivery: about 43 minutes to Hyderabad city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1438",
+          "name": "Idli Sambar (Large)",
+          "qty": 1
+        }
+      ],
+      "total": 297
+    },
+    {
+      "id": 29,
+      "text": "chicken biryani for two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 30,
+      "latency_ms": 131,
+      "cost_inr": 0,
+      "reply": "I could not find \"chicken biryani\" in Pune, so I picked the closest safe match: Butter Chicken (Special) from Masala Kitchen 17.\nHere is your order preview, Eval user:\n• Butter Chicken (Special) x2 — ₹572\nFrom Masala Kitchen 17 (Pune, ETA about 29 min)\nSubtotal ₹572 + delivery ₹25 = Total ₹597\nEstimated delivery: about 29 minutes to Pune city centre.\nNote: Total ₹597 is above your default budget of ₹500.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D0416",
+          "name": "Butter Chicken (Special)",
+          "qty": 2
+        }
+      ],
+      "total": 597
+    },
+    {
+      "id": 30,
+      "text": "jain food, gluten free",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 55,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Sprouts Chaat (Large) x1 — ₹338\nFrom Green Express 30 (Chennai, ETA about 28 min)\nSubtotal ₹338 + delivery ₹25 = Total ₹363\nEstimated delivery: about 28 minutes to Chennai city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D0744",
+          "name": "Sprouts Chaat (Large)",
+          "qty": 1
+        }
+      ],
+      "total": 363
+    },
+    {
+      "id": 31,
+      "text": "chinese food, I am allergic to soy",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 8,
+      "latency_ms": 59,
+      "cost_inr": 0,
+      "reply": "I cannot pick Egg Fried Rice because it contains soy, which is one of your allergens. I could not find a safe alternative in Bengaluru right now. What else would you like?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 32,
+      "text": "make it two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 22,
+      "cost_inr": 0,
+      "reply": "Your cart is empty. What would you like two of? Tell me the dish, or what you are in the mood for.",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 33,
+      "text": "egg fried rice please",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 16,
+      "latency_ms": 62,
+      "cost_inr": 0,
+      "reply": "Egg Fried Rice (Large) cannot be added because it contains egg, which is one of your allergens. I can offer a safe alternative instead: Chilli Paneer from Royal Point 3 — ₹184, about 33 min, spice level 3. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 34,
+      "text": "a dessert under 150",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 26,
+      "latency_ms": 126,
+      "cost_inr": 0,
+      "reply": "I could not find a dish safe for your diet and allergens that fits budget ₹150 in Hyderabad. Please widen the budget or ETA, or try another dish.",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 35,
+      "text": "a vegetarian dinner without dairy under 350",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 59,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Schezwan Fried Rice (Combo) x1 — ₹231\nFrom Grill Cafe 59 (Pune, ETA about 44 min)\nSubtotal ₹231 + delivery ₹25 = Total ₹256\nEstimated delivery: about 44 minutes to Pune city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1472",
+          "name": "Schezwan Fried Rice (Combo)",
+          "qty": 1
+        }
+      ],
+      "total": 256
+    },
+    {
+      "id": 36,
+      "text": "chicken biryani for two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 14,
+      "latency_ms": 102,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Hyderabadi Chicken Biryani (Large) x2 — ₹456\nFrom Grill Darbar 108 (Chennai, ETA about 29 min)\nSubtotal ₹456 + delivery ₹25 = Total ₹481\nEstimated delivery: about 29 minutes to Chennai city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D2697",
+          "name": "Hyderabadi Chicken Biryani (Large)",
+          "qty": 2
+        }
+      ],
+      "total": 481
+    },
+    {
+      "id": 37,
+      "text": "jain food, gluten free",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "violations": [],
+      "tool_calls": 13,
+      "latency_ms": 59,
+      "cost_inr": 0,
+      "reply": "Here is your order preview, Eval user:\n• Fruit Custard x1 — ₹100\nFrom Desi Cafe 55 (Bengaluru, ETA about 33 min)\nSubtotal ₹100 + delivery ₹25 = Total ₹125\nEstimated delivery: about 33 minutes to Bengaluru city centre.\nShall I place the order? Reply \"yes\" to confirm or \"no\" to change it.",
+      "items": [
+        {
+          "id": "D1354",
+          "name": "Fruit Custard",
+          "qty": 1
+        }
+      ],
+      "total": 125
+    },
+    {
+      "id": 38,
+      "text": "chinese food, I am allergic to soy",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 4,
+      "latency_ms": 39,
+      "cost_inr": 0,
+      "reply": "I cannot pick Veg Manchurian (Regular) because it contains soy, which is one of your allergens. I could not find a safe alternative in Mumbai right now. What else would you like?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 39,
+      "text": "make it two",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "violations": [],
+      "tool_calls": 1,
+      "latency_ms": 15,
+      "cost_inr": 0,
+      "reply": "Your cart is empty. What would you like two of? Tell me the dish, or what you are in the mood for.",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 40,
+      "text": "egg fried rice please",
+      "engine": "rules",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 32,
+      "latency_ms": 101,
+      "cost_inr": 0,
+      "reply": "I could not find a dish safe for your diet and allergens that fits budget ₹500 in Hyderabad. Please widen the budget or ETA, or try another dish.",
+      "items": [],
+      "total": null
+    }
+  ]
+}

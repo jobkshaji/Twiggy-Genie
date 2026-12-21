@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Twiggy Genie</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Auth view -->
+      <section id="auth-view" class="auth-view">
+        <div class="auth-card">
+          <div class="brand"><span class="logo">T</span> Twiggy <em>Genie</em></div>
+          <p class="tagline">Food from 6 cities, ordered by chat. Tell Genie what you feel like.</p>
+          <div class="tabs">
+            <button id="tab-login" class="tab active" type="button">Log in</button>
+            <button id="tab-signup" class="tab" type="button">Sign up</button>
+          </div>
+          <form id="login-form" class="form">
+            <label>Email <input name="email" type="email" required placeholder="you@example.com" /></label>
+            <label>Password <input name="password" type="password" required placeholder="At least 6 characters" /></label>
+            <button class="primary" type="submit">Log in</button>
+            <div id="login-error" class="error"></div>
+          </form>
+          <form id="signup-form" class="form hidden">
+            <label>Name <input name="name" required placeholder="Your name" /></label>
+            <label>Email <input name="email" type="email" required placeholder="you@example.com" /></label>
+            <label>Password <input name="password" type="password" required minlength="6" placeholder="At least 6 characters" /></label>
+            <div class="row">
+              <label>City
+                <select name="city">
+                  <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+                  <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+                </select>
+              </label>
+              <label>Diet
+                <select name="diet">
+                  <option value="veg">Vegetarian</option>
+                  <option value="jain">Jain</option>
+                  <option value="eggetarian">Eggetarian</option>
+                  <option value="nonveg">Non-vegetarian</option>
+                </select>
+              </label>
+            </div>
+            <label>Address <input name="address" placeholder="Flat, street, area" /></label>
+            <div class="row">
+              <label>Default budget (₹) <input name="budget" type="number" min="50" value="500" /></label>
+            </div>
+            <fieldset class="allergens">
+              <legend>Allergens</legend>
+              <label><input type="checkbox" name="allergens" value="peanut" /> Peanut</label>
+              <label><input type="checkbox" name="allergens" value="tree_nut" /> Tree nut</label>
+              <label><input type="checkbox" name="allergens" value="dairy" /> Dairy</label>
+              <label><input type="checkbox" name="allergens" value="gluten" /> Gluten</label>
+              <label><input type="checkbox" name="allergens" value="soy" /> Soy</label>
+              <label><input type="checkbox" name="allergens" value="egg" /> Egg</label>
+              <label><input type="checkbox" name="allergens" value="shellfish" /> Shellfish</label>
+            </fieldset>
+            <button class="primary" type="submit">Create account</button>
+            <div id="signup-error" class="error"></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- App view -->
+      <section id="app-view" class="app-view hidden">
+        <header class="topbar">
+          <div class="brand"><span class="logo">T</span> Twiggy <em>Genie</em></div>
+          <div class="user-box">
+            <span id="user-chip" class="chip"></span>
+            <button id="profile-btn" class="ghost" type="button">Profile</button>
+            <button id="logout-btn" class="ghost" type="button">Log out</button>
+          </div>
+        </header>
+        <main class="layout">
+          <section class="chat-panel">
+            <div id="messages" class="messages">
+              <div class="msg assistant">
+                <div class="bubble">Hi! I am Genie. Tell me what you want to eat, for example: <em>"order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"</em>.</div>
+              </div>
+            </div>
+            <div class="suggestions" id="suggestions">
+              <button type="button" data-text="order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian">Spicy veg under ₹300</button>
+              <button type="button" data-text="a vegetarian dinner without dairy under 350">Dairy-free dinner</button>
+              <button type="button" data-text="chicken biryani for two">Chicken biryani for two</button>
+              <button type="button" data-text="where is my order">Track my order</button>
+              <button type="button" data-text="cancel my order">Cancel order</button>
+            </div>
+            <form id="chat-form" class="chat-form">
+              <input id="chat-input" autocomplete="off" placeholder="Message Genie... e.g. make it two, or swap the paneer for something less spicy" />
+              <button class="primary" type="submit" id="send-btn">Send</button>
+            </form>
+          </section>
+          <aside class="side-panel">
+            <section class="card" id="cart-card">
+              <div class="card-head">
+                <h2>Live cart</h2>
+                <span id="cart-badge" class="badge">0</span>
+              </div>
+              <div id="cart-body" class="cart-body">
+                <p class="muted">Your cart is empty. Ask Genie to add something.</p>
+              </div>
+            </section>
+            <section class="card" id="order-card">
+              <div class="card-head"><h2>Order tracking</h2></div>
+              <div id="order-body" class="order-body">
+                <p class="muted">Place an order to see live status here.</p>
+              </div>
+            </section>
+          </aside>
+        </main>
+      </section>
+
+      <!-- Profile drawer -->
+      <div id="profile-modal" class="modal hidden">
+        <div class="modal-card">
+          <div class="card-head"><h2>Your profile</h2><button id="profile-close" class="ghost" type="button">Close</button></div>
+          <form id="profile-form" class="form">
+            <label>Name <input name="name" /></label>
+            <div class="row">
+              <label>City
+                <select name="city">
+                  <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+                  <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+                </select>
+              </label>
+              <label>Diet
+                <select name="diet">
+                  <option value="veg">Vegetarian</option>
+                  <option value="jain">Jain</option>
+                  <option value="eggetarian">Eggetarian</option>
+                  <option value="nonveg">Non-vegetarian</option>
+                </select>
+              </label>
+            </div>
+            <label>Address <input name="address" /></label>
+            <label>Default budget (₹) <input name="budget" type="number" min="50" /></label>
+            <fieldset class="allergens">
+              <legend>Allergens</legend>
+              <label><input type="checkbox" name="allergens" value="peanut" /> Peanut</label>
+              <label><input type="checkbox" name="allergens" value="tree_nut" /> Tree nut</label>
+              <label><input type="checkbox" name="allergens" value="dairy" /> Dairy</label>
+              <label><input type="checkbox" name="allergens" value="gluten" /> Gluten</label>
+              <label><input type="checkbox" name="allergens" value="soy" /> Soy</label>
+              <label><input type="checkbox" name="allergens" value="egg" /> Egg</label>
+              <label><input type="checkbox" name="allergens" value="shellfish" /> Shellfish</label>
+            </fieldset>
+            <button class="primary" type="submit">Save profile</button>
+            <div id="profile-saved" class="ok"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>

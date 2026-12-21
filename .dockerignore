@@ -1,0 +1,9 @@
+node_modules
+dist
+data/db.json
+data/dev-db.json
+data/*.tmp
+.env
+.git
+docs
+*.log
