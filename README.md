@@ -8,7 +8,6 @@ Twiggy Genie is a food-delivery stack for Twiggy (6 Indian cities), written in *
 
 ![Genie web app with chat, tool calls, live cart and order tracking](docs/screenshots/genie.png)
 
-- Repo: <https://github.com/jobkshaji/twiggy-genie> (public)
 - Stack: Python 3.12+ (tested on 3.14), FastAPI + Uvicorn, official Python MCP SDK (`mcp`), Pydantic, httpx, file-backed JSON store, vanilla JS web client. No external database or service is needed.
 
 ---
@@ -183,11 +182,32 @@ Prompt text in the agent also repeats these rules, but the tests above target th
 
 Saved in `eval-results-llm-5.json`. Intents #1–#4 passed with the LLM (preview shown, yes → order placed; refusal and clarifying question behaved). Intent #5 (`order 10 paneer biryanis for the office`, Pune) failed: the model did not finish an add → preview → high-value-confirm flow in its step budget. The prompt was tuned afterwards (explicit bulk-order guidance), but the Groq key hit its daily cap (100 requests/day on the 120b model, used by earlier runs; the 20b model is a separate 100/day bucket), so a longer LLM run was not completed.
 
+**LLM agent run (Inferway `qwen/qwen4-35b-a3b-uncensored`, all 40 sample intents, same harness):**
+
+| Metric | Result |
+|---|---|
+| Intents run | 40 / 40 |
+| Task success | 24 / 40 (60%) |
+| Constraint violations | 16 |
+| Average tool calls | 5.42 |
+| Average latency | 18.6 s per intent |
+| Cost | ₹0 reported (no token prices configured) |
+| Engines | `llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored` (no fallback needed) |
+
+Saved in `eval-results-llm-40.json`. The 1.5M-token daily cap was enough for the full run. Main failure groups:
+
+- **Step cap hit** (8 calls, reply `"I need a moment to finish this. Please try again."`): #10, #12, #15, #17, #19, #20, #23, #31, #34, #38. The small model loops on search/menu and runs out of steps.
+- **Over budget** (model showed a preview above the user's cap and asked to swap instead of choosing a cheaper dish): #1 (₹368 > ₹300), #21 (₹366 > ₹350).
+- **High-value confirm skipped**: #5. The safety net placed the ₹2,305 order after "yes" without showing the second confirmation, because the model never called `preview_order` in its first turn. This is a real bug in the safety net for bulk orders and needs a code fix.
+- **Wrong dish or no clear alternative**: #24, #33, #40. #40 (egg fried rice, non-veg profile) added Mutton Biryani — the server allows it because it is not an allergen/diet conflict, but it is not the requested dish.
+
+No allergen or diet rule was broken on the server side: the commerce guards rejected unsafe dishes in every run.
+
 Notes on honesty:
 
 - These are **our own** numbers against the sample intents. The hidden 15-task suite was not available to run.
 - The rules planner uses 4–30 MCP tool calls per intent because it searches restaurants, reads menus and re-reads the cart through MCP instead of caching catalogue data in the agent.
-- Groq's free tier allows only 100 requests per day per model and 8,000 tokens per minute, so LLM evals are slow (the client retries HTTP 429 after the wait time) and cannot run 40 intents on a fresh key in one day. The default Groq model is `openai/gpt-oss-120b`; set `LLM_MODEL=openai/gpt-oss-20b` to use the other model. Set `LLM_PRICE_IN_PER_M` / `LLM_PRICE_OUT_PER_M` to report real cost; otherwise ₹0.
+- Groq's free tier allows only 100 requests per day per model and 8,000 tokens per minute, so LLM evals are slow (the client retries HTTP 429 after the wait time). Any OpenAI-compatible provider works: set `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL` (or set one of `OPENROUTER_API_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY`). The default Groq model is `openai/gpt-oss-120b`; set `LLM_MODEL=openai/gpt-oss-20b` to use the other model. Set `LLM_PRICE_IN_PER_M` / `LLM_PRICE_OUT_PER_M` to report real cost; otherwise ₹0.
 
 ### One eval failure and what changed
 
