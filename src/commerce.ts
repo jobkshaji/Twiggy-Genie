@@ -201,10 +201,21 @@ export function checkDishForUser(
 // View builders
 // ---------------------------------------------------------------------------
 
+const CITY_ALIASES: Record<string, string> = {
+  bangalore: 'Bengaluru',
+  bombay: 'Mumbai',
+  madras: 'Chennai',
+  'new delhi': 'Delhi',
+  ncr: 'Delhi',
+  pune: 'Pune',
+};
+
 export function sanitizeCity(city: string | undefined): string {
   if (!city) return '';
-  const hit = Object.keys(CITY_CENTERS).find((c) => c.toLowerCase() === city.toLowerCase().trim());
-  return hit || city.trim();
+  const lower = String(city).toLowerCase().trim();
+  if (CITY_ALIASES[lower]) return CITY_ALIASES[lower];
+  const hit = Object.keys(CITY_CENTERS).find((c) => c.toLowerCase() === lower);
+  return hit || String(city).trim();
 }
 
 export function restaurantView(r: RestaurantSeed, profile?: UserProfile) {

@@ -69,11 +69,21 @@ function sendError(res: Response, err: unknown) {
 
 export function buildProfile(input: any, opts: { strictDiet?: boolean; fallbackDiet?: UserProfile['diet'] } = {}): UserProfile {
   const raw = input || {};
-  const city = sanitizeCity(raw.city) || 'Bengaluru';
-  if (!CITY_CENTERS[city]) {
-    throw new CommerceError('INVALID_CITY', `Unknown city "${raw.city}". Supported cities: ${Object.keys(CITY_CENTERS).join(', ')}.`, 400);
-  }
-  let diet = raw.diet;
+  // Aliases (Bangalore, Bombay, ...) are mapped; an unknown city falls back to Bengaluru.
+  let city = sanitizeCity(raw.city) || 'Bengaluru';
+  if (!CITY_CENTERS[city]) city = 'Bengaluru';
+  const dietAliases: Record<string, UserProfile['diet']> = {
+    vegetarian: 'veg',
+    vegan: 'veg',
+    'non-veg': 'nonveg',
+    'non veg': 'nonveg',
+    non_veg: 'nonveg',
+    'non-vegetarian': 'nonveg',
+    egg: 'eggetarian',
+  };
+  let rawDiet = typeof raw.diet === 'string' ? raw.diet.toLowerCase().trim() : raw.diet;
+  if (dietAliases[rawDiet]) rawDiet = dietAliases[rawDiet];
+  let diet = rawDiet;
   if (!DIETS.includes(diet)) {
     if (opts.strictDiet) {
       throw new CommerceError('INVALID_DIET', `diet must be one of: ${DIETS.join(', ')}.`, 400);
@@ -182,7 +192,7 @@ app.post(
     };
     d.users.push(user);
     saveDb();
-    res.status(201).json({ token: signToken(user.id), user_id: user.id, profile });
+    res.status(200).json({ token: signToken(user.id), user_id: user.id, profile });
   }),
 );
 

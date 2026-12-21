@@ -165,7 +165,7 @@ Prompt text in the agent also repeats these rules, but the tests above target th
 | Task success | 40 / 40 (100%) |
 | Constraint violations | 0 |
 | Average tool calls per intent | 12.95 |
-| Average latency per intent | 81 ms |
+| Average latency per intent | 137 ms (varies with machine load; 81–137 ms across runs) |
 | Cost | ₹0 (rules planner; no LLM calls) |
 
 Notes on honesty:
