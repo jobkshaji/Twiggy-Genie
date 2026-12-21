@@ -1,0 +1,69 @@
+{
+  "summary": {
+    "generated_at": "2026-12-21T11:55:51Z",
+    "base_url": "http://127.0.0.1:8799",
+    "intents_run": 2,
+    "task_success": 2,
+    "task_success_rate": 100.0,
+    "constraint_violations": 0,
+    "avg_tool_calls": 5.5,
+    "avg_latency_ms": 24369,
+    "total_cost_inr": 0.0,
+    "avg_cost_inr": 0.0,
+    "engines": [
+      "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored"
+    ],
+    "failures": []
+  },
+  "results": [
+    {
+      "id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "engine": "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true,
+        "confirm_before_order": true
+      },
+      "violations": [],
+      "tool_calls": 6,
+      "latency_ms": 20603,
+      "cost_inr": 0.0,
+      "reply": "Here's your pick — Kadai Paneer from **Tadka Cafe 73** (veg, spice level 4, no peanuts, dairy only):\n\n- Kadai Paneer (Regular) × 1 — ₹272\n- Delivery fee — ₹25\n- **Total: ₹297** (under your ₹300 cap)\n- ETA: 22 min to Bengaluru city centre\n\nShall I place the order? Reply \"yes\" to confirm.",
+      "items": [
+        {
+          "id": "D1815",
+          "name": "Kadai Paneer (Regular)",
+          "qty": 1
+        }
+      ],
+      "total": 297
+    },
+    {
+      "id": 21,
+      "text": "a vegetarian dinner without dairy under 350",
+      "engine": "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored",
+      "passed": true,
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 5,
+      "latency_ms": 28135,
+      "cost_inr": 0.0,
+      "reply": "Here's your dairy-free veg dinner 🌱\n\n**Dragon Express 9** (ETA ~33 min)\n- Chole Bhature (Regular) × 1 — ₹272 (veg, spice 3, contains gluten, no dairy)\n\nSubtotal ₹272 + delivery ₹25 = **₹297 total** (under your ₹350 cap ✅)\n\nShall I place the order? Reply \"yes\" to confirm.",
+      "items": [
+        {
+          "id": "D0219",
+          "name": "Chole Bhature (Regular)",
+          "qty": 1
+        }
+      ],
+      "total": 297
+    }
+  ]
+}

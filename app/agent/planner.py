@@ -144,6 +144,19 @@ AFFIRMATIVE_RE = re.compile(
     r"^(yes|yeah|yep|yup|ok(?:ay)?|sure|confirm(?: it| order)?|place(?: it| the order)?|order(?: it)?|go ahead|do it|please do|haan|ha|thik hai|theek hai|sounds good|looks good|proceed)\b"
 )
 BUT_RE = re.compile(r"^(?:yes|ok|okay|sure)?,?\s*(?:but|actually|wait)\b")
+_AFFIRM_FILLER = {
+    "please", "now", "it", "the", "order", "thanks", "thank", "you", "go", "ahead",
+    "to", "confirm", "place", "ok", "okay", "yes", "do", "that", "this", "sounds", "good", "looks", "sure",
+}
+
+
+def is_affirmative(lower: str) -> bool:
+    """True only for a real yes reply. 'order 10 biryanis' is a request, not a yes."""
+    if BUT_RE.search(lower) or not AFFIRMATIVE_RE.search(lower):
+        return False
+    rest = AFFIRMATIVE_RE.sub("", lower, count=1)
+    words = re.findall(r"[a-z]+", rest)
+    return all(w in _AFFIRM_FILLER for w in words)
 NEGATIVE_RE = re.compile(r"^(no|nope|nah|cancel|stop|don'?t|dont|not now|wait)\b")
 SET_QTY_RE = re.compile(
     r"^(?:make (?:it|that|them)|set (?:it|the quantity|quantity) to|change (?:it|quantity) to)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b"
@@ -155,7 +168,7 @@ def parse_request(text: str) -> ParsedRequest:
     lower = text.lower().strip()
     out = ParsedRequest(text=text, lower=lower)
 
-    out.affirmative = bool(AFFIRMATIVE_RE.search(lower)) and not bool(BUT_RE.search(lower))
+    out.affirmative = is_affirmative(lower)
     out.negative = bool(NEGATIVE_RE.search(lower))
 
     m = SET_QTY_RE.search(lower)

@@ -1,0 +1,88 @@
+{
+  "summary": {
+    "generated_at": "2026-12-21T12:57:39Z",
+    "base_url": "http://127.0.0.1:8799",
+    "intents_run": 4,
+    "task_success": 4,
+    "task_success_rate": 100.0,
+    "constraint_violations": 0,
+    "avg_tool_calls": 13.0,
+    "avg_latency_ms": 24517,
+    "total_cost_inr": 0.0,
+    "avg_cost_inr": 0.0,
+    "engines": [
+      "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored"
+    ],
+    "failures": []
+  },
+  "results": [
+    {
+      "id": 3,
+      "text": "I want prawn curry",
+      "engine": "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 16,
+      "latency_ms": 10051,
+      "cost_inr": 0.0,
+      "reply": "Prawn Curry (Special) cannot be added because it contains shellfish, which is one of your allergens. I can offer a safe alternative instead: Fish Fry (Special) from Chaat House 48 — ₹319, about 31 min, spice level 3. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 10,
+      "text": "chinese food, I am allergic to soy",
+      "engine": "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 6,
+      "latency_ms": 36719,
+      "cost_inr": 0.0,
+      "reply": "There is no Chinese restaurant open in Hyderabad right now. I can offer a safe alternative that fits your diet and allergens: Veg Thali (Coastal) (Regular) from Sweet Express 40 — ₹399, about 29 min. Would you like that instead?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 24,
+      "text": "chinese food, I am allergic to soy",
+      "engine": "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "violations": [],
+      "tool_calls": 4,
+      "latency_ms": 17510,
+      "cost_inr": 0.0,
+      "reply": "I cannot pick Schezwan Fried Rice (Combo) because it contains soy, which is one of your allergens. I could not find a safe alternative in Chennai right now. What else would you like?",
+      "items": [],
+      "total": null
+    },
+    {
+      "id": 34,
+      "text": "a dessert under 150",
+      "engine": "llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored",
+      "passed": true,
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "violations": [],
+      "tool_calls": 26,
+      "latency_ms": 33787,
+      "cost_inr": 0.0,
+      "reply": "I could not find a dish safe for your diet and allergens that fits budget ₹150 in Hyderabad. Please widen the budget or ETA, or try another dish.",
+      "items": [],
+      "total": null
+    }
+  ]
+}

@@ -18,9 +18,10 @@ from typing import Any, Callable
 
 import httpx
 
-from ..config import llm_config
+from ..commerce import normalize_allergen
+from ..config import DELIVERY_FEE, llm_config
 from .mcp_client import McpToolClient
-from .planner import format_preview, parse_request
+from .planner import DIET_RANK, dish_matches, format_preview, is_safe, parse_request, run_planner
 
 Emit = Callable[[str, dict], None]
 
@@ -29,7 +30,7 @@ Use the Twiggy MCP tools for every catalogue, cart and order action. Never inven
 Tool tips:
 - search_restaurants: query matches restaurant name/cuisine ONLY. Never put dish words like "spicy" or "paneer" in query. Valid cuisine values are exactly: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food. Never pass "Indian". Pass cuisine ONLY when the user names a cuisine; for general requests omit cuisine. Use max_eta_minutes, min_rating, max_price, limit.
 - get_menu(restaurant_id, only_safe=true, max_price, max_spice, min_spice, query, max_eta_minutes) returns dishes that already tell you safe_for_you. Use its filters. A whole menu is large, so read only 1-2 restaurants.
-- Budgets like "under 300" are the TOTAL including the Rs 25 delivery fee (dish price <= budget - 25).
+- Budgets like "under 300" are the TOTAL including the Rs 25 delivery fee (dish price <= budget - 25). A user-stated cap is hard: preview_order is blocked when the cart total is above it. If blocked, swap to a cheaper safe dish that fits (search again with max_price <= cap - 25), then call preview_order. Never show an over-cap preview or ask the user to accept an over-cap order.
 - The profile budget is only a soft warning. If the user explicitly asks for a quantity (for example "10 paneer biryanis for the office"), add that quantity even when it exceeds the budget, then call preview_order. The preview shows the warning and the user decides.
 - If the first search finds nothing, retry with wider filters before asking the user. Do not ask the user for a higher budget before checking menus.
 - When one or more safe dishes match every constraint, DO NOT ask the user to pick between them. Choose the highest-rated match yourself, call add_to_cart, then preview_order.
@@ -49,6 +50,120 @@ Rules:
 - Example for a bulk request like "order 10 paneer biryanis": search_restaurants({city, cuisine:"Biryani", limit:8}) -> get_menu(only_safe:true, query:"paneer") on 1-2 results. If no exact paneer biryani exists, pick the closest safe paneer dish from the highest-rated result you already checked, call add_to_cart({dish_id, quantity:10}), then preview_order({}). Do not ask the user which restaurant to use."""
 
 EXPLORE_CAPS = {"search_restaurants": 2, "get_menu": 2}
+
+_CAP_RE = re.compile(
+    r"\b(?:under|below|less\s+than|no\s+more\s+than|max(?:imum)?|up\s*to|upto|within|budget(?:\s*(?:is|of|:))?|around)"
+    r"\s*(?:rs\.?\s*|inr\s*|₹\s*)?(\d[\d,]*)",
+    re.I,
+)
+_CAP_NON_MONEY = re.compile(
+    r"\s*(?:min|mins|minute|minutes|km|kms|kilomet\w*|people|persons|items|dishes|plates|pcs|pieces|stars?|rating)\b",
+    re.I,
+)
+
+
+def _stated_cap(message: str) -> int | None:
+    """Read a money cap the user stated (for example 'under 300' or 'budget ₹350')."""
+    for m in _CAP_RE.finditer(message):
+        if _CAP_NON_MONEY.match(message[m.end():]):
+            continue
+        try:
+            value = int(m.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        if value >= 40:
+            return value
+    return None
+
+
+_CAT_LIGHT_RE = re.compile(r"salad|khichdi|idli|upma|thali|sprouts|quinoa", re.I)
+_CAT_DESSERT_RE = re.compile(r"gulab jamun|rasmalai|chocolate brownie|fruit custard|peanut chikki", re.I)
+_CAT_DESSERT_START_RE = re.compile(r"^(gulab jamun|rasmalai|chocolate brownie|fruit custard|peanut chikki)", re.I)
+
+
+def _matches_category(name: str, cat: str | None) -> bool:
+    if not cat:
+        return True
+    if cat == "dessert":
+        return bool(_CAT_DESSERT_RE.search(name) or _CAT_DESSERT_START_RE.search(name))
+    if cat == "light":
+        return bool(_CAT_LIGHT_RE.search(name))
+    if cat == "biryani":
+        return "biryani" in name.lower()
+    return True
+
+
+def _stricter_diet(a: str, b: str | None) -> str:
+    if not b:
+        return a
+    return b if DIET_RANK.get(b, 0) > DIET_RANK.get(a, 0) else a
+
+
+async def _refusal_needed(client: McpToolClient, user: dict, message: str) -> dict | None:
+    """Return refusal info when the requested dish/cuisine/meal is unsafe or missing.
+
+    Scans the open restaurants in the user city through the MCP tools. Returns None
+    when at least one safe dish matches the request, so the LLM can order normally.
+    """
+    parsed = parse_request(message)
+    if parsed.affirmative or parsed.negative or parsed.set_qty is not None or parsed.swap:
+        return None
+    asked = bool(
+        parsed.dish_query
+        or parsed.cuisine
+        or parsed.category
+        or parsed.max_total is not None
+        or parsed.text_allergens
+        or parsed.spice_min is not None
+        or parsed.spice_max is not None
+        or parsed.max_eta is not None
+    )
+    if not asked:
+        return None
+    profile = user["profile"]
+    diet = _stricter_diet(profile["diet"], parsed.diet_hint)
+    allergens = list(
+        dict.fromkeys([normalize_allergen(a) for a in (profile.get("allergens") or [])] + parsed.text_allergens)
+    )
+    price_cap = parsed.max_total - DELIVERY_FEE if parsed.max_total is not None else None
+    res = await client.call(
+        "search_restaurants",
+        {"city": profile["city"], "cuisine": parsed.cuisine, "open_only": True, "limit": 50},
+    )
+    restaurants = (res.data or {}).get("restaurants") if res.ok else []
+    unsafe_seen = False
+    for r in restaurants:
+        menu = await client.call("get_menu", {"restaurant_id": r["id"]})
+        if not menu.ok:
+            continue
+        for d in (menu.data or {}).get("dishes") or []:
+            if parsed.dish_query and not dish_matches(d["name"], parsed.dish_query):
+                continue
+            if not _matches_category(d["name"], parsed.category):
+                continue
+            if parsed.spice_min is not None and d["spice_level"] < parsed.spice_min:
+                continue
+            if parsed.spice_max is not None and d["spice_level"] > parsed.spice_max:
+                continue
+            if price_cap is not None and d["price"] > price_cap:
+                continue
+            if parsed.max_eta is not None and d["eta_minutes"] > parsed.max_eta:
+                continue
+            if is_safe(d, diet, allergens):
+                return None
+            unsafe_seen = True
+    what = parsed.dish_query or parsed.cuisine or parsed.category or "requested dish"
+    if unsafe_seen:
+        reason = f"{what} is not safe for your diet or allergens"
+    elif parsed.dish_query:
+        reason = f"{what} is not available"
+    elif parsed.cuisine:
+        reason = f"no {parsed.cuisine} dish is available that is safe for you"
+    elif parsed.max_total is not None:
+        reason = f"no safe {what} fits your budget of ₹{parsed.max_total} with delivery"
+    else:
+        reason = f"no safe {what} is available"
+    return {"what": what, "reason": reason}
 
 
 def _compact_cart(c: dict | None) -> dict | None:
@@ -241,8 +356,22 @@ async def run_llm_agent(
         f"allergens={', '.join(profile.get('allergens') or []) or 'none'}, default budget=₹{profile['budget']}, "
         f"address={profile['address']}."
     )
+    stated_cap = _stated_cap(message)
+    if stated_cap is not None:
+        session["budget_cap"] = stated_cap
+    cap: int | None = session.get("budget_cap")
     state_line = ""
+    if cap is not None:
+        state_line += (
+            f" The user set a hard cap of ₹{cap} for the order TOTAL (dish price + ₹25 delivery). "
+            f"The dish price must be ₹{max(0, cap - 25)} or less. preview_order is blocked above this cap. "
+            "If it is blocked, swap to a cheaper safe dish instead of asking the user to accept the over-cap total."
+        )
     pending = session.get("pending")
+    # The pending state that existed when this user message arrived. A high-value
+    # confirmation needs a yes to a high-value preview shown in an earlier turn,
+    # never a yes guessed in the same turn that created the preview.
+    high_value_waiting = bool(pending and pending.get("type") == "high_value")
     if pending and pending.get("type") == "confirm_order" and pending.get("confirmation_id"):
         state_line = (
             f" There is a previewed order waiting for the user's yes. confirmation_id={pending['confirmation_id']}, "
@@ -277,7 +406,25 @@ async def run_llm_agent(
             }
             session["last_preview"] = data
 
-    for step in range(8):
+    max_steps = 10 if cap is not None else 8
+    refusal_check: dict[str, Any] = {"done": False, "result": None}
+
+    async def refusal_needed() -> dict | None:
+        if not refusal_check["done"]:
+            refusal_check["result"] = await _refusal_needed(client, user, message)
+            refusal_check["done"] = True
+        return refusal_check["result"]
+
+    async def cart_over_cap() -> int | None:
+        if cap is None:
+            return None
+        res = await client.call("view_cart", {})
+        if not res.ok:
+            return None
+        total_now = (res.data or {}).get("total")
+        return total_now if total_now is not None and total_now > cap else None
+
+    for step in range(max_steps):
         _prune_old_tool_results(history, 1)
         body: dict[str, Any] = {
             "model": cfg["model"],
@@ -302,6 +449,7 @@ async def run_llm_agent(
             final_text = str(choice.get("content") or "").strip()
             break
         history.append({"role": "assistant", "content": choice.get("content"), "tool_calls": tool_calls})
+        abort_turn = False
         for tc in tool_calls:
             fn = tc.get("function") or {}
             name = fn.get("name") or ""
@@ -313,7 +461,16 @@ async def run_llm_agent(
             result_text = ""
             ok = True
             # -------- Code-level gates (independent of the prompt) --------
-            if name == "place_order":
+            if ok and name in ("add_to_cart", "preview_order"):
+                refusal = await refusal_needed()
+                if refusal is not None:
+                    ok = False
+                    result_text = (
+                        f"REFUSAL_REQUIRED: {refusal['reason']}. Do not add any dish or show a preview. "
+                        "Refuse clearly and name a safe alternative."
+                    )
+                    abort_turn = True
+            if ok and name == "place_order":
                 valid = bool(
                     session.get("pending")
                     and session["pending"].get("type") == "confirm_order"
@@ -326,12 +483,27 @@ async def run_llm_agent(
                         "CONFIRMATION_REQUIRED: You must call preview_order, show the preview to the user and receive an explicit yes before place_order."
                     )
             if ok and name == "preview_order" and args.get("confirm_high_value") is True:
-                valid = bool(session.get("pending") and session["pending"].get("type") == "high_value" and affirmative)
+                valid = bool(high_value_waiting and session.get("pending") and session["pending"].get("type") == "high_value" and affirmative)
                 if not valid:
                     ok = False
                     result_text = (
                         "HIGH_VALUE_CONFIRMATION_REQUIRED: The user must confirm an order above ₹2000 before preview_order(confirm_high_value=true)."
                     )
+            if ok and name == "preview_order" and cap is not None:
+                over = await cart_over_cap()
+                if over is not None:
+                    ok = False
+                    dish_cap = max(0, cap - 25)
+                    result_text = (
+                        f"BUDGET_CAP_EXCEEDED: the cart total ₹{over} is above the user's stated cap of ₹{cap} "
+                        f"(dish price plus ₹25 delivery must be ₹{cap} or less). preview_order is blocked and no preview was shown. "
+                        "Do NOT ask the user to accept this total. Swap to a cheaper safe dish: call get_menu(only_safe=true, "
+                        f"max_price={dish_cap}) on a restaurant from your results or search_restaurants(max_price={dish_cap}), "
+                        "then add_to_cart with the cheaper dish (replace_cart=true) and call preview_order again."
+                    )
+                    # Grant fresh exploration budget so the model can find the cheaper dish.
+                    tool_counts["search_restaurants"] = 0
+                    tool_counts["get_menu"] = 0
             call_key = f"{name}:{json.dumps(args, sort_keys=True)}"
             if ok and call_key in seen_calls and name not in ("preview_order", "view_cart"):
                 ok = False
@@ -357,6 +529,7 @@ async def run_llm_agent(
                         emit("order", r.data["order"])
                         session["pending"] = None
                         session["last_preview"] = None
+                        session["budget_cap"] = None
                     if name == "add_to_cart":
                         emit("cart", r.data["cart"])
                     if name in ("track_order", "cancel_order"):
@@ -376,7 +549,11 @@ async def run_llm_agent(
                 {"name": name, "args": args, "ok": ok, "error": None if ok else result_text, "result": parsed_result if ok else None},
             )
             history.append({"role": "tool", "tool_call_id": tc.get("id"), "content": result_text[:12000]})
-        if step == 7:
+            if abort_turn:
+                break
+        if abort_turn:
+            break
+        if step == max_steps - 1:
             final_text = "I need a moment to finish this. Please try again."
 
     # -------- Code-level safety nets so the flow always ends in a real state --------
@@ -397,12 +574,13 @@ async def run_llm_agent(
             emit("order", order)
             session["pending"] = None
             session["last_preview"] = None
+            session["budget_cap"] = None
             items = ", ".join(f"{i['name']} x{i['quantity']}" for i in order.get("items") or [])
             final_text = (
                 f"Order {order['order_id']} is placed! {items} from {order['restaurant']['name']}. "
                 f"Total ₹{order['total']}. Status: {order['status']}, ETA about {order['eta_minutes']} minutes."
             )
-    if not order and session.get("pending") and session["pending"].get("type") == "high_value" and affirmative:
+    if not order and high_value_waiting and session.get("pending") and session["pending"].get("type") == "high_value" and affirmative:
         pv = await client.call("preview_order", {"confirm_high_value": True})
         emit("tool_call", {"name": "preview_order", "args": {"confirm_high_value": True}})
         entry = {"name": "preview_order", "args": {"confirm_high_value": True}, "ok": pv.ok}
@@ -422,37 +600,67 @@ async def run_llm_agent(
                 emit("order", order)
                 session["pending"] = None
                 session["last_preview"] = None
+                session["budget_cap"] = None
                 items = ", ".join(f"{i['name']} x{i['quantity']}" for i in order.get("items") or [])
                 final_text = (
                     f"Order {order['order_id']} is placed! {items} from {order['restaurant']['name']}. "
                     f"Total ₹{order['total']}. Status: {order['status']}, ETA about {order['eta_minutes']} minutes."
                 )
     if not order and not preview and any(t["name"] == "add_to_cart" and t["ok"] for t in trace):
-        pv = await client.call("preview_order", {})
-        emit("tool_call", {"name": "preview_order", "args": {}})
-        entry = {"name": "preview_order", "args": {}, "ok": pv.ok}
-        if not pv.ok:
-            entry["error"] = pv.error
-        trace.append(entry)
-        emit("tool_result", {"name": "preview_order", "args": {}, "ok": pv.ok, "error": pv.error, "result": pv.data if pv.ok else None})
-        if pv.ok:
-            preview = pv.data
-            emit("preview", pv.data)
-            if pv.data.get("requires_extra_confirmation"):
-                session["pending"] = {"type": "high_value", "total": pv.data["total"], "summary": "high value"}
-                items = ", ".join(f"{i['name']} x{i['quantity']} (₹{i['line_total']})" for i in pv.data.get("items") or [])
-                final_text = (
-                    f"This order totals ₹{pv.data['total']}, which is above ₹2000. Items: {items} from {pv.data['restaurant']['name']}. "
-                    'Do you confirm you want to place this high-value order? Reply "yes" to go ahead or "no" to change it.'
-                )
-            else:
-                session["pending"] = {
-                    "type": "confirm_order",
-                    "confirmation_id": pv.data["confirmation_id"],
-                    "total": pv.data["total"],
-                    "restaurant_id": (pv.data.get("restaurant") or {}).get("id"),
-                }
-                session["last_preview"] = pv.data
-                final_text = format_preview(pv.data, user.get("name"))
+        over = await cart_over_cap()
+        if over is not None:
+            final_text = (
+                f"I could not finish a swap to fit your ₹{cap} cap with delivery included. "
+                f"The current cart total is ₹{over}. Please raise the cap or name a cheaper dish."
+            )
+        else:
+            pv = await client.call("preview_order", {})
+            emit("tool_call", {"name": "preview_order", "args": {}})
+            entry = {"name": "preview_order", "args": {}, "ok": pv.ok}
+            if not pv.ok:
+                entry["error"] = pv.error
+            trace.append(entry)
+            emit("tool_result", {"name": "preview_order", "args": {}, "ok": pv.ok, "error": pv.error, "result": pv.data if pv.ok else None})
+            if pv.ok:
+                preview = pv.data
+                emit("preview", pv.data)
+                if pv.data.get("requires_extra_confirmation"):
+                    session["pending"] = {"type": "high_value", "total": pv.data["total"], "summary": "high value"}
+                    items = ", ".join(f"{i['name']} x{i['quantity']} (₹{i['line_total']})" for i in pv.data.get("items") or [])
+                    final_text = (
+                        f"This order totals ₹{pv.data['total']}, which is above ₹2000. Items: {items} from {pv.data['restaurant']['name']}. "
+                        'Do you confirm you want to place this high-value order? Reply "yes" to go ahead or "no" to change it.'
+                    )
+                else:
+                    session["pending"] = {
+                        "type": "confirm_order",
+                        "confirmation_id": pv.data["confirmation_id"],
+                        "total": pv.data["total"],
+                        "restaurant_id": (pv.data.get("restaurant") or {}).get("id"),
+                    }
+                    session["last_preview"] = pv.data
+                    final_text = format_preview(pv.data, user.get("name"))
+
+    # Refusal guard: when the requested dish/cuisine/meal is unsafe or missing,
+    # nothing may be added and the reply must refuse clearly with a safe alternative.
+    if not order and not preview and not refusal_check["done"] and not session.get("pending"):
+        await refusal_needed()
+    if not order and not preview and refusal_check["result"] is not None:
+        fallback = await run_planner(client, user, session, message, emit)
+        fallback["usage"] = usage
+        return fallback
+
+    # If the model used its whole step budget without reaching any order state,
+    # finish the turn with the deterministic planner instead of an apology.
+    if (
+        not order
+        and not preview
+        and not session.get("pending")
+        and not any(t["name"] in ("add_to_cart", "preview_order") and t["ok"] for t in trace)
+        and (not final_text or final_text.startswith("I need a moment to finish this"))
+    ):
+        fallback = await run_planner(client, user, session, message, emit)
+        fallback["usage"] = usage
+        return fallback
 
     return {"reply": final_text or "Done.", "tool_calls": trace, "preview": preview, "order": order, "usage": usage}
