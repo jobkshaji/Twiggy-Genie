@@ -56,7 +56,7 @@ def estimate_cost(usage: dict | None) -> float:
 async def handle_chat(user: dict, session: dict, message: str, emit: Emit, base_url: str | None = None) -> dict:
     # Preference memory (G2): "my usual" repeats the dish this user orders most.
     if re.search(r"^(?:my|the)\s+usual\b|\b(?:same as last time|order the usual|repeat my last order)\b", message.strip(), re.I):
-        usual = get_usual(user["id"])
+        usual = get_usual(user["id"], user["profile"].get("city"))
         if usual:
             message = f"order {usual['name']} from {usual['restaurant_name']}"
 
