@@ -7,6 +7,8 @@ data/llm-db.json
 data/dev-db.json
 data/db.json.*.tmp
 eval-results.local.json
+eval-results.json
+tmp/
 .env
 .env.local
 *.log

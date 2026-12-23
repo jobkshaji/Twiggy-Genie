@@ -15,7 +15,7 @@ from mcp.client.streamable_http import streamable_http_client
 _TOOL_PREFIX = re.compile(r"^Error executing tool [\w.-]+:\s*", re.I)
 
 
-def _clean_error(text: str) -> str:
+def clean_error(text: str) -> str:
     """Drop the MCP tool wrapper ("Error executing tool add_to_cart: ...")."""
     return _TOOL_PREFIX.sub("", (text or "").strip())
 
@@ -57,7 +57,7 @@ class McpToolClient:
         try:
             res: Any = await self.session.call_tool(name, args or {})
         except Exception as exc:  # transport/protocol error
-            msg = _clean_error(str(exc))
+            msg = clean_error(str(exc))
             return ToolCallResult(ok=False, error=msg, text=msg)
         text = ""
         content = getattr(res, "content", None) or []
@@ -67,7 +67,7 @@ class McpToolClient:
                 parts.append(getattr(c, "text", "") or "")
         text = "\n".join(parts)
         if getattr(res, "is_error", False):
-            err = _clean_error(text) or "Tool error"
+            err = clean_error(text) or "Tool error"
             return ToolCallResult(ok=False, error=err, text=text)
         data = getattr(res, "structured_content", None)
         if data is None:

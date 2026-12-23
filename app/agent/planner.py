@@ -13,12 +13,11 @@ from typing import Any, Callable
 from ..commerce import CITY_ALIASES, normalize_allergen
 from ..config import CITY_CENTERS, DELIVERY_FEE
 from ..semantics import STOPWORDS, correct_typos, is_food_query, query_category, semantic_match
-from .mcp_client import McpToolClient, ToolCallResult
+from .mcp_client import McpToolClient, ToolCallResult, clean_error as clean_tool_error
 
 Emit = Callable[[str, dict], None]
 
 
-_TOOL_ERROR_PREFIX = re.compile(r"^Error executing tool [\w.-]+:\s*", re.I)
 _ERROR_CODES = re.compile(r"^(?:[A-Z][A-Z0-9_]+:\s*)+")
 _ID_SUFFIX = re.compile(r"\s*\([A-Z]{1,2}\d{1,5}\)")
 
@@ -29,8 +28,7 @@ def friendly_error(err: str | None) -> str:
     Tool names, MCP wording, error codes and ids are removed, because the user
     should only see what went wrong in plain words.
     """
-    text = (err or "").strip()
-    text = _TOOL_ERROR_PREFIX.sub("", text)
+    text = clean_tool_error(err or "")
     text = _ERROR_CODES.sub("", text)
     text = _ID_SUFFIX.sub("", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -49,62 +47,27 @@ WORD_NUMS = {
     "ten": 10,
 }
 
-DISH_PHRASES = [
-    "hyderabadi chicken biryani",
-    "mysore masala dosa",
-    "paneer butter masala",
-    "paneer tikka salad",
-    "paneer tikka",
-    "schezwan fried rice",
-    "chicken kathi roll",
-    "grilled chicken bowl",
-    "veg hakka noodles",
-    "chocolate brownie",
-    "butter chicken",
-    "chettinad chicken",
-    "veg dum biryani",
-    "paneer biryani",
-    "mutton biryani",
-    "chicken biryani",
-    "veg biryani",
-    "egg fried rice",
-    "egg biryani",
-    "prawn curry",
-    "crab masala",
-    "fish fry",
-    "kung pao chicken",
-    "chilli paneer",
-    "kadai paneer",
-    "dal makhani",
-    "rogan josh",
-    "jeera rice",
-    "lemon rice",
-    "idli sambar",
-    "medu vada",
-    "rava upma",
-    "masala dosa",
-    "aloo paratha",
-    "chole bhature",
-    "veg thali",
-    "veg manchurian",
-    "millet khichdi",
-    "quinoa salad",
-    "sprouts chaat",
-    "bhel puri",
-    "pani puri",
-    "vada pav",
-    "dabeli",
-    "pav bhaji",
-    "gulab jamun",
-    "rasmalai",
-    "fruit custard",
-    "peanut chikki",
-    "paneer",
-    "chicken",
-    "prawn",
-    "fish",
-    "biryani",
-]
+def _load_dish_phrases() -> list[str]:
+    """Build dish phrases from seed data, not a hand-written list."""
+    try:
+        import json
+        from ..config import SEED_DIR
+
+        dishes = json.loads((SEED_DIR / "dishes.json").read_text(encoding="utf-8"))
+    except Exception:  # pragma: no cover - seed is always present
+        dishes = []
+    phrases: set[str] = set()
+    for dish in dishes:
+        name = str(dish.get("name") or "").strip().lower()
+        if name:
+            phrases.add(name)
+            for word in re.findall(r"[a-z]+", name):
+                if len(word) >= 4:
+                    phrases.add(word)
+    return sorted(phrases, key=lambda p: (-len(p), p))
+
+
+DISH_PHRASES = _load_dish_phrases()
 
 ALLERGEN_WORDS = [
     (re.compile(r"\bpeanuts?\b"), "peanut"),
