@@ -238,7 +238,7 @@ Dataset quirks the eval surfaced (handled deliberately, not hidden):
 - **G1 Streaming + tool-call trace:** live SSE events and a readable trace in the chat (arguments + result summary per call).
 - **G2 Preference memory:** `"my usual"` repeats the dish the user orders most; the UI greets returning users with their usual.
 - **G3 Live order tracking in the app:** SSE stream from the simulator into the Order tracking card; status steps light up as the order moves.
-- Not built: voice ordering, Hinglish, group orders, weather/time suggestions.
+- Built: suggestions based on time of day and weather (WeatherAPI.com); voice input in English (offline speech-to-text via a local Vosk model). Not built: voice replies (TTS), Hinglish, group orders.
 
 ---
 
