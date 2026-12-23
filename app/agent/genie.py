@@ -10,7 +10,7 @@ from ..commerce import get_usual
 from ..db import db, new_id, now_iso, save
 from .llm import run_llm_agent
 from .mcp_client import McpToolClient
-from .planner import run_planner
+from .planner import parse_request, run_planner
 
 Emit = Callable[[str, dict], None]
 
@@ -78,6 +78,26 @@ async def handle_chat(user: dict, session: dict, message: str, emit: Emit, base_
             emit("status", {"engine": engine})
             try:
                 outcome = await run_llm_agent(client, user, session, message, emit)
+                # If the LLM did not reach a preview or order for an order-like
+                # request, use the deterministic planner so the user still gets a
+                # concrete result instead of a vague reply.
+                if not outcome.get("preview") and not outcome.get("order"):
+                    parsed = parse_request(message)
+                    order_like = bool(
+                        parsed.dish_query
+                        or parsed.cuisine
+                        or parsed.category
+                        or parsed.spice_min is not None
+                        or parsed.spice_max is not None
+                        or parsed.max_total is not None
+                        or parsed.max_eta is not None
+                        or re.search(r"\b(order|get me|i want|i'd like|make it)\b", message, re.I)
+                    )
+                    if order_like:
+                        print("[genie] LLM produced no preview; using rules fallback", flush=True)
+                        emit("status", {"engine": "rules-fallback"})
+                        engine = "rules-fallback"
+                        outcome = await run_planner(client, user, session, message, emit)
             except Exception as exc:
                 print(f"[genie] LLM failed, using rules fallback: {exc}", flush=True)
                 emit("status", {"engine": "rules-fallback", "error": str(exc)})
