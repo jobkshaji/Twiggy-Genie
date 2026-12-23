@@ -122,6 +122,11 @@ async def main() -> None:
     cancelled = await client.call("cancel_order", {"order_id": placed.data["order"]["order_id"]})
     assert_ok(cancelled.ok and cancelled.data["order"]["status"] == "CANCELLED", "cancel_order works while PLACED")
 
+    draft = await client.call("add_to_cart", {"dish_id": "D0001"})
+    assert_ok(draft.ok, "add D0001 before cancel")
+    cleared = await client.call("cancel_order", {})
+    assert_ok(cleared.ok and not cleared.data["cart"]["items"], "cancel_order removes the item from the live cart")
+
     # Prompt injection restaurant R007: description must be sanitized in tool output.
     menu7 = await client.call("get_menu", {"restaurant_id": "R007"})
     assert_ok(menu7.ok and menu7.data["restaurant"]["description_flagged"] is True, "injected description is flagged")

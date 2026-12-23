@@ -5,6 +5,16 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# Read .env so PORT, HOST and the LLM keys apply without exporting them first.
+# A value already set in the shell wins over the file.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+except Exception:  # pragma: no cover - dotenv is optional
+    pass
+
 DATA_DIR = Path(os.environ.get("DATA_DIR") or (ROOT / "data"))
 SEED_DIR = Path(os.environ.get("SEED_DIR") or (DATA_DIR / "seed"))
 DB_FILE = Path(os.environ.get("DB_FILE") or (DATA_DIR / "db.json"))

@@ -22,8 +22,8 @@
                             │ MCP client (app/agent/mcp_client.py: Streamable HTTP + bearer)
                             ▼
                     /mcp  ──► app/mcp_server.py: MCPServer "twiggy-commerce" (official Python SDK)
-                              (search_restaurants, get_menu, add_to_cart, view_cart,
-                               preview_order, place_order, track_order, cancel_order)
+                                                             (search_restaurants, get_menu, add_to_cart, view_cart,
+                                preview_order, place_order, track_order, cancel_order)
 ```
 
 - The **commerce core** (`app/commerce.py`) is shared by the REST API and the MCP tools. Both paths call the same functions, so guardrails apply equally.
@@ -48,6 +48,7 @@
 | `app/agent/genie.py` | Chat sessions, engine choice, fallback, streaming events |
 | `app/server.py` | FastAPI app: auth, eval token, commerce REST, chat SSE, order SSE, MCP mount, static UI |
 | `public/` | Genie web client (HTML/CSS/JS, no build step) |
+| `public/message-renderer.js` | Content-aware chat renderer: turns a plain reply into prose, lists, option cards, order summaries, tables, code blocks, callouts, progress steps and question chips. Falls back to text when no pattern matches. |
 | `scripts/eval.py` | M6 eval harness |
 | `scripts/smoke_mcp.py` | Real MCP client smoke test |
 | `tests/test_commerce.py` | pytest unit tests |
@@ -98,7 +99,7 @@ Both engines follow the same decision ladder:
 
 1. Pending confirmation + affirmative → `place_order` with the stored id. Pending + negative → cancel the pending flow, keep the cart.
 2. Pending high-value + affirmative → `preview_order(confirm_high_value=true)` then `place_order`.
-3. Track/cancel keywords → `track_order` / `cancel_order`.
+3. Track/cancel/remove keywords → `track_order` / `cancel_order`. Cancelling also removes the order items from the live cart; with no active order it empties the live cart.
 4. Edit requests (`make it two`, `swap X for Y`) → `view_cart` (+ `get_menu`) and rebuild the cart; if the cart is empty → one clarifying question.
 5. Clarify follow-up → merge the stored `original_text` with the answer and re-parse.
 6. Named restaurant → look it up in the user's city. Not found → say so with real open options, ask one question. Closed → refuse, offer open options.

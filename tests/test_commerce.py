@@ -205,11 +205,30 @@ def test_search_filters_and_menu_flags():
     assert code_of(lambda: commerce.get_menu(user, {"restaurant_id": "R999"})).code == "RESTAURANT_NOT_FOUND"
 
 
-def test_preference_memory_returns_most_ordered_dish():
+def deliver_orders(user):
+    for o in db()["orders"]:
+        if o["user_id"] == user["id"]:
+            while commerce.force_next_status(o):
+                pass
+
+
+def place_simple(user, dish_id="D0006"):
+    commerce.add_to_cart(user, dish_id)
+    commerce.place_order(user, commerce.preview_order(user)["confirmation_id"])
+
+
+def test_preference_memory_needs_delivered_dish_twice():
     user = make_user(id="u_usual")
-    for _ in range(2):
-        commerce.add_to_cart(user, "D0006")
-        commerce.place_order(user, commerce.preview_order(user)["confirmation_id"])
+    # One delivered order is not a usual.
+    place_simple(user)
+    assert commerce.get_usual(user["id"]) is None
+    deliver_orders(user)
+    assert commerce.get_usual(user["id"]) is None
+    # Two placed but not delivered orders are not a usual either.
+    place_simple(user)
+    place_simple(user)
+    assert commerce.get_usual(user["id"]) is None
+    deliver_orders(user)
     usual = commerce.get_usual(user["id"])
     assert usual["dish_id"] == "D0006"
     assert usual["restaurant_id"] == "R001"

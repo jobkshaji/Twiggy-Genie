@@ -65,9 +65,9 @@ Human users use `POST /api/auth/signup` and `POST /api/auth/login`; both return 
 | `preview_order` | `confirm_high_value?` | Re-validates the cart and returns a summary + `confirmation_id` (valid 10 minutes, single-use, bound to user + exact cart hash). Above ₹2,000 it returns `requires_extra_confirmation: true` and **no** id until called again with `confirm_high_value: true`. |
 | `place_order` | `confirmation_id` | Succeeds only with a valid, unexpired, unused confirmation id for the same cart and an open restaurant. Creates the order in `PLACED` and clears the cart. |
 | `track_order` | `order_id?` | Live status + timeline; defaults to the latest order. |
-| `cancel_order` | `order_id?`, `reason?` | Cancels while `PLACED`, `ACCEPTED` or `PREPARING`; fails at `OUT_FOR_DELIVERY` or later. |
+| `cancel_order` | `order_id?`, `reason?`, `dish_id?` | Cancels while `PLACED`, `ACCEPTED` or `PREPARING` and removes the order items from the live cart. With no active order it empties the live cart. `dish_id` removes only that dish line. Fails at `OUT_FOR_DELIVERY` or later. |
 
-Error codes: `DISH_NOT_SAFE`, `RESTAURANT_CLOSED`, `RESTAURANT_CONFLICT`, `CITY_MISMATCH`, `DISH_NOT_FOUND`, `CART_EMPTY`, `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_USED`, `CONFIRMATION_EXPIRED`, `CART_CHANGED`, `ORDER_NOT_FOUND`, `CANNOT_CANCEL`.
+Error codes: `DISH_NOT_SAFE`, `RESTAURANT_CLOSED`, `RESTAURANT_CONFLICT`, `CITY_MISMATCH`, `DISH_NOT_FOUND`, `CART_EMPTY`, `CART_ITEM_NOT_FOUND`, `CONFIRMATION_REQUIRED`, `CONFIRMATION_INVALID`, `CONFIRMATION_USED`, `CONFIRMATION_EXPIRED`, `CART_CHANGED`, `ORDER_NOT_FOUND`, `CANNOT_CANCEL`.
 
 ### Using a real MCP client
 
@@ -128,7 +128,7 @@ For a deployed host, replace `http://127.0.0.1:8787` with the public URL. `scrip
 ## Genie agent
 
 - **Engine:** if an LLM key is set (`LLM_API_KEY` + optional `LLM_BASE_URL`/`LLM_MODEL`, or `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`), Genie runs an OpenAI-compatible tool-calling loop using tools discovered from `/mcp`. Without a key (or if the LLM call fails), it uses the built-in deterministic planner. Both engines act **only** through the MCP tools over HTTP with the user's token.
-- **Multi-turn:** `"make it two"` tops up the last cart line; `"swap the paneer for something less spicy"` rebuilds the cart with a safe, milder dish from the same restaurant; `"my usual"` repeats the dish the user orders most (preference memory, G2); `"where is my order"` / `"cancel my order"` use the order tools.
+- **Multi-turn:** `"make it two"` tops up the last cart line; `"swap the paneer for something less spicy"` rebuilds the cart with a safe, milder dish from the same restaurant; `"my usual"` repeats the dish the user orders most (preference memory, G2); `"where is my order"` / `"cancel my order"` use the order tools; cancelling also removes the items from the live cart.
 - **Clarifying question:** with no cuisine, dish, category, budget, ETA, diet or allergen hint (e.g. `"something nice"`), or `"make it two"` with an empty cart, Genie asks exactly one question and remembers the original text to merge with the answer.
 - **Confirmation:** Genie always ends a selection with `preview_order`, shows items, fee, total and ETA, and waits for `"yes"`. `"no"` keeps the cart. Above ₹2,000 it asks a second time, then calls `preview_order(confirm_high_value=true)` and places the order.
 - **Refusal / alternative:** if the requested dish exists but breaks diet or allergens, Genie names the reason (e.g. "contains egg, which is one of your allergens") and offers a safe alternative instead of adding it.
