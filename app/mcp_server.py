@@ -81,7 +81,10 @@ def _accounting(fn):
 )
 async def search_restaurants(
     ctx: Context,
-    query: Annotated[str | None, Field(description="Text matched against restaurant name, cuisine and clean description")] = None,
+    query: Annotated[
+        str | None,
+        Field(description="Meaning-based text match on restaurant name, cuisine and clean description. Small typos and common synonyms are accepted."),
+    ] = None,
     city: Annotated[str | None, Field(description="City name; defaults to the user profile city")] = None,
     cuisine: Annotated[
         str | None,
@@ -122,7 +125,10 @@ async def get_menu(
     ctx: Context,
     restaurant_id: Annotated[str, Field(description="Restaurant id such as R001")],
     max_price: Annotated[float | None, Field(description="Only dishes at or below this price", gt=0)] = None,
-    query: Annotated[str | None, Field(description="Case-insensitive text match on the dish name")] = None,
+    query: Annotated[
+        str | None,
+        Field(description="Meaning-based match on the dish name. Small typos (desert = dessert) and synonyms (sweet = dessert) are accepted."),
+    ] = None,
     only_safe: Annotated[bool | None, Field(description="Return only dishes that are safe for this user")] = None,
     max_eta_minutes: Annotated[int | None, Field(description="Maximum dish ETA in minutes", ge=1)] = None,
     max_spice: Annotated[int | None, Field(description="Maximum spice level (0-5)", ge=0, le=5)] = None,
@@ -229,14 +235,20 @@ async def track_order(
 @mcp_server.tool(
     name="cancel_order",
     description=(
-        "Cancel an order while its status is PLACED, ACCEPTED or PREPARING. Fails once it is "
-        "OUT_FOR_DELIVERY or DELIVERED. Without order_id, cancels the latest order."
+        "Cancel an order while its status is PLACED, ACCEPTED or PREPARING and remove its items "
+        "from the live cart. Use this tool when the user says cancel order, remove this item or "
+        "clear the cart: with no active order it empties the live cart. Pass dish_id to remove only "
+        "that dish line from the cart. Fails once the order is OUT_FOR_DELIVERY or DELIVERED. "
+        "Without order_id, uses the latest order."
     ),
 )
 async def cancel_order(
     ctx: Context,
     order_id: Annotated[str | None, Field(description="Order id. Defaults to the latest order.")] = None,
     reason: Annotated[str | None, Field(description="Optional cancellation reason")] = None,
+    dish_id: Annotated[
+        str | None, Field(description="Optional dish id such as D0001: remove only this dish line from the live cart.")
+    ] = None,
 ) -> CancelOrderOut:
     user = _require_user(ctx)
-    return CancelOrderOut.model_validate(_accounting(lambda: commerce.cancel_order(user, order_id, reason)))
+    return CancelOrderOut.model_validate(_accounting(lambda: commerce.cancel_order(user, order_id, reason, dish_id)))

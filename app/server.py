@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -12,7 +13,7 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from mcp.server.transport_security import TransportSecuritySettings
 
 from . import commerce, config
@@ -85,8 +86,46 @@ class McpAuthMiddleware:
 # App + lifespan
 # ---------------------------------------------------------------------------
 
+def _repair_profiles() -> None:
+    """Fix saved profiles whose coordinates do not match their city.
+
+    Older saves kept the previous city coordinates after a city change. Reset
+    those to the city centre and drop chat state from the old profile.
+    """
+    changed = False
+    for u in db()["users"]:
+        p = u.get("profile") or {}
+        center = CITY_CENTERS.get(p.get("city"))
+        lat, lng = p.get("lat"), p.get("lng")
+        if not center or not isinstance(lat, (int, float)) or not isinstance(lng, (int, float)):
+            continue
+        if commerce.haversine_km({"lat": lat, "lng": lng}, center) <= 150:
+            continue
+        p["lat"], p["lng"] = center["lat"], center["lng"]
+        changed = True
+        for sess in db()["sessions"].values():
+            if sess.get("user_id") == u["id"]:
+                sess["messages"] = []
+                sess["pending"] = None
+                sess["last_preview"] = None
+                sess.pop("budget_cap", None)
+        cart = db()["carts"].get(u["id"])
+        if cart and cart.get("items"):
+            kept = []
+            for it in cart["items"]:
+                dish = commerce.DISH_BY_ID.get(it["dish_id"])
+                rest = commerce.RESTAURANT_BY_ID.get(dish["restaurant_id"]) if dish else None
+                if rest and rest["city"].lower() == p["city"].lower():
+                    kept.append(it)
+            cart["items"] = kept
+            cart["restaurant_id"] = commerce.DISH_BY_ID[kept[0]["dish_id"]]["restaurant_id"] if kept else None
+    if changed:
+        save()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    _repair_profiles()
     async with mcp_server.session_manager.run():
         task = asyncio.create_task(simulator_loop())
         try:
@@ -244,19 +283,61 @@ async def login(request: Request):
 @app.get("/api/me")
 async def get_me(request: Request):
     user = _require_user(request)
-    return {"user": public_user(user), "usual": get_usual(user["id"])}
+    return {"user": public_user(user), "usual": get_usual(user["id"], user["profile"].get("city"))}
 
 
 @app.put("/api/me")
 async def update_me(request: Request):
     user = _require_user(request)
     body = await _json_body(request)
+    old_profile = dict(user["profile"])
+    old_city = old_profile.get("city")
     if isinstance(body.get("name"), str) and body["name"].strip():
         user["name"] = body["name"].strip()[:80]
-    merged = {**user["profile"], **body}
-    if isinstance(body.get("profile"), dict):
-        merged.update(body["profile"])
-    user["profile"] = build_profile(merged, fallback_diet=user["profile"].get("diet"))
+    merged = {**old_profile, **body}
+    nested = body.get("profile") if isinstance(body.get("profile"), dict) else {}
+    merged.update(nested)
+    has_coords = any("lat" in d or "lng" in d for d in (body, nested))
+    if not has_coords:
+        # Coordinates always follow the chosen city, so a city change moves the user.
+        merged.pop("lat", None)
+        merged.pop("lng", None)
+    new_city = sanitize_city(merged.get("city")) or old_city or "Bengaluru"
+    if new_city not in CITY_CENTERS:
+        new_city = old_city or "Bengaluru"
+    if new_city != old_city:
+        if not str(body.get("address") or nested.get("address") or "").strip():
+            merged["address"] = f"{new_city} city centre"
+        # Drop cart lines that belong to the old city.
+        cart = db()["carts"].get(user["id"])
+        if cart and cart.get("items"):
+            kept = []
+            for it in cart["items"]:
+                dish = commerce.DISH_BY_ID.get(it["dish_id"])
+                rest = commerce.RESTAURANT_BY_ID.get(dish["restaurant_id"]) if dish else None
+                if rest and rest["city"].lower() == new_city.lower():
+                    kept.append(it)
+            if len(kept) != len(cart["items"]):
+                cart["items"] = kept
+                cart["restaurant_id"] = (
+                    commerce.DISH_BY_ID[kept[0]["dish_id"]]["restaurant_id"] if kept else None
+                )
+                save()
+    user["profile"] = build_profile(merged, fallback_diet=old_profile.get("diet"))
+    # Profile changed: old chat state (pending previews, cap, history) must not
+    # leak the previous profile values into new replies.
+    changed = any(user["profile"].get(k) != old_profile.get(k) for k in ("city", "diet", "allergens", "budget", "lat", "lng"))
+    if changed:
+        for sess in db()["sessions"].values():
+            if sess.get("user_id") == user["id"]:
+                sess["messages"] = []
+                sess["pending"] = None
+                sess["last_preview"] = None
+                sess.pop("budget_cap", None)
+        for cid, conf in db()["confirmations"].items():
+            if conf.get("user_id") == user["id"] and not conf.get("used"):
+                conf["used"] = True
+                conf["used_at"] = now_iso()
     save()
     return {"user": public_user(user)}
 
@@ -495,19 +576,41 @@ async def chat(request: Request):
 # Static Genie web app + MCP mount (MCP last so it does not shadow API routes)
 # ---------------------------------------------------------------------------
 
+# The browser must ask for the files each time, so a changed page shows at once.
+NO_CACHE = {"Cache-Control": "no-store"}
+
+
+def _asset_hash(name: str) -> str:
+    """Short hash of a static file, so a changed file gets a new URL."""
+    return hashlib.sha1((config.PUBLIC_DIR / name).read_bytes()).hexdigest()[:10]
+
+
 @app.get("/")
 async def index():
-    return FileResponse(config.PUBLIC_DIR / "index.html")
+    # Put the current content hash in the asset URLs. The browser then cannot
+    # keep old code after a change, and nobody has to bump a version by hand.
+    html = (config.PUBLIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = (
+        html.replace("__MR_HASH__", _asset_hash("message-renderer.js"))
+        .replace("__JS_HASH__", _asset_hash("app.js"))
+        .replace("__CSS_HASH__", _asset_hash("styles.css"))
+    )
+    return HTMLResponse(html, headers=NO_CACHE)
+
+
+@app.get("/message-renderer.js")
+async def message_renderer_js():
+    return FileResponse(config.PUBLIC_DIR / "message-renderer.js", media_type="application/javascript", headers=NO_CACHE)
 
 
 @app.get("/app.js")
 async def app_js():
-    return FileResponse(config.PUBLIC_DIR / "app.js", media_type="application/javascript")
+    return FileResponse(config.PUBLIC_DIR / "app.js", media_type="application/javascript", headers=NO_CACHE)
 
 
 @app.get("/styles.css")
 async def styles_css():
-    return FileResponse(config.PUBLIC_DIR / "styles.css", media_type="text/css")
+    return FileResponse(config.PUBLIC_DIR / "styles.css", media_type="text/css", headers=NO_CACHE)
 
 
 app.mount("/", McpAuthMiddleware(mcp_app))

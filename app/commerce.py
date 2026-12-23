@@ -14,6 +14,7 @@ from . import config
 from .config import CITY_CENTERS, DELIVERY_FEE, HIGH_VALUE_LIMIT, MAX_CART_QTY, SIM, TRAVEL_SPEED_KMH
 from .db import db, now_iso, save
 from .sanitize import sanitize_description
+from .semantics import semantic_match, semantic_text_match
 
 
 class CommerceError(Exception):
@@ -50,12 +51,22 @@ def now_ms() -> int:
     return int(datetime.now(timezone.utc).timestamp() * 1000)
 
 
+def _local_tz():
+    return datetime.now().astimezone().tzinfo
+
+
 def iso_from_ms(ms: int) -> str:
-    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.fromtimestamp(ms / 1000, tz=_local_tz()).isoformat()
 
 
 def ms_from_iso(value: str) -> int:
-    return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
+    v = str(value or "").strip()
+    if v.endswith("Z"):
+        v = v[:-1] + "+00:00"
+    dt = datetime.fromisoformat(v)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=_local_tz())
+    return int(dt.timestamp() * 1000)
 
 
 # ---------------------------------------------------------------------------
@@ -148,7 +159,7 @@ def check_dish_for_user(dish: dict, profile: dict) -> list[dict]:
                 {
                     "code": "ALLERGEN",
                     "allergen": a,
-                    "message": f"{dish['name']} ({dish['id']}) contains {a}, which is one of your allergens.",
+                    "message": f"{dish['name']} contains {a}, which is one of your allergens.",
                 }
             )
     if not diet_allows_dish(profile.get("diet", ""), dish):
@@ -165,7 +176,7 @@ def check_dish_for_user(dish: dict, profile: dict) -> list[dict]:
             {
                 "code": "DIET",
                 "diet": diet,
-                "message": f"{dish['name']} ({dish['id']}) is {why}. Your diet is {diet}.",
+                "message": f"{dish['name']} is {why}. Your diet is {diet}.",
             }
         )
     return violations
@@ -261,11 +272,12 @@ def dish_view(d: dict, profile: dict) -> dict:
 CUISINE_HINT = (
     "No restaurants matched. Cuisine must be one of: Biryani, Chinese, Desserts, Healthy, "
     "North Indian, Seafood, South Indian, Street Food. Try removing cuisine, min_rating, "
-    "max_eta_minutes or max_price filters."
+    "max_eta_minutes or max_price filters. Query is fuzzy: common synonyms and small typos are accepted."
 )
 MENU_HINT = (
     "No dishes match these filters. Loosen max_price, min_spice, max_spice, max_eta_minutes "
-    "or query, or try a different restaurant_id from search_restaurants."
+    "or query, or try a different restaurant_id from search_restaurants. Query is fuzzy: "
+    "synonyms (sweet = dessert) and small typos (desert = dessert) are accepted."
 )
 
 
@@ -275,6 +287,11 @@ def search_restaurants(user: dict, filters: dict | None = None) -> dict:
     city = sanitize_city(f.get("city")) or profile["city"]
     q = (f.get("query") or "").lower().strip()
     cuisine = (f.get("cuisine") or "").lower().strip()
+    # Diet labels ("veg", "jain") and made-up cuisines ("Indian") are not real
+    # cuisines. Ignore them here so a bad filter does not return zero results.
+    _valid_cuisines = ("biryani", "chinese", "desserts", "healthy", "north indian", "seafood", "south indian", "street food")
+    if cuisine and not any(cuisine == c or cuisine in c for c in _valid_cuisines):
+        cuisine = ""
     open_only = f.get("open_only") is not False
     limit = int(f.get("limit") if f.get("limit") is not None else 10)
     limit = min(max(limit, 1), 50)
@@ -292,8 +309,7 @@ def search_restaurants(user: dict, filters: dict | None = None) -> dict:
         if q:
             desc = sanitize_description(r.get("description"))["text"].lower()
             hay = f"{r['name']} {r['cuisine']} {desc}".lower()
-            words = hay.split()
-            if q not in hay and not any(w.startswith(q) or q in w for w in words):
+            if not semantic_text_match(hay, q):
                 continue
         rows.append((r, restaurant_view(r, profile)))
 
@@ -316,6 +332,50 @@ def search_restaurants(user: dict, filters: dict | None = None) -> dict:
     return out
 
 
+def dish_available_in_city(user: dict, phrase: str) -> bool:
+    """True when at least one dish in the user's city matches the phrase by meaning."""
+    city = (user["profile"].get("city") or "").lower()
+    if not phrase:
+        return False
+    for d in DISHES:
+        r = RESTAURANT_BY_ID.get(d["restaurant_id"])
+        if r and r["city"].lower() == city and semantic_match(d["name"], phrase):
+            return True
+    return False
+
+
+def find_restaurant(user: dict, query: str) -> dict:
+    """Resolve a restaurant name the user typed against the real catalogue.
+
+    Code-level truth check: the agent can only offer restaurants that exist in
+    the seed data and in the user's delivery city.
+    """
+    q = (query or "").strip()
+    profile = user["profile"]
+    city = (profile.get("city") or "").lower()
+    in_city: list[dict] = []
+    elsewhere: list[dict] = []
+    if q:
+        for r in RESTAURANTS:
+            if not semantic_text_match(r["name"], q):
+                continue
+            if r["city"].lower() == city:
+                in_city.append(r)
+            else:
+                elsewhere.append(r)
+    in_city.sort(key=lambda r: (0 if r["is_open"] else 1, -r["rating"]))
+    elsewhere.sort(key=lambda r: (0 if r["is_open"] else 1, -r["rating"]))
+    return {
+        "query": q,
+        "city": profile.get("city"),
+        "in_city": [restaurant_view(r, profile) for r in in_city],
+        "elsewhere": [
+            {"id": r["id"], "name": r["name"], "city": r["city"], "cuisine": r["cuisine"], "is_open": r["is_open"]}
+            for r in elsewhere
+        ],
+    }
+
+
 def get_menu(user: dict, filters: dict) -> dict:
     rid = str(filters.get("restaurant_id") or "").strip().upper()
     r = RESTAURANT_BY_ID.get(rid)
@@ -325,7 +385,7 @@ def get_menu(user: dict, filters: dict) -> dict:
     q = (filters.get("query") or "").lower().strip()
     views: list[dict] = []
     for d in DISHES_BY_RESTAURANT.get(r["id"], []):
-        if q and q not in d["name"].lower():
+        if q and not semantic_match(d["name"], q):
             continue
         if filters.get("max_price") is not None and d["price"] > float(filters["max_price"]):
             continue
@@ -463,7 +523,7 @@ def add_to_cart(user: dict, dish_id: str, quantity: int | None = None, replace_c
     if violations:
         raise CommerceError(
             "DISH_NOT_SAFE",
-            f"Cannot add {dish['name']} ({dish['id']}). " + " ".join(v["message"] for v in violations),
+            " ".join(v["message"] for v in violations),
             422,
             {"violations": violations},
         )
@@ -503,6 +563,29 @@ def add_to_cart(user: dict, dish_id: str, quantity: int | None = None, replace_c
     return {"added": {"dish_id": dish["id"], "name": dish["name"], "quantity": qty}, "cart": view_cart(user)}
 
 
+def _remove_cart_lines(user: dict, dish_ids: set[str] | None = None) -> tuple[list[dict], dict]:
+    """Remove matching dish lines from the live cart. None means remove every line."""
+    cart = _get_cart_record(user["id"])
+    if not cart["items"]:
+        return [], view_cart(user)
+    if dish_ids is None:
+        removed = list(cart["items"])
+        cart["items"] = []
+    else:
+        removed = [i for i in cart["items"] if i["dish_id"] in dish_ids]
+        cart["items"] = [i for i in cart["items"] if i["dish_id"] not in dish_ids]
+    if removed:
+        if not cart["items"]:
+            cart["restaurant_id"] = None
+        cart["updated_at"] = now_iso()
+        save()
+    return removed, view_cart(user)
+
+
+def _item_names(items: list[dict]) -> str:
+    return ", ".join(DISH_BY_ID[i["dish_id"]]["name"] if i["dish_id"] in DISH_BY_ID else i["dish_id"] for i in items)
+
+
 # ---------------------------------------------------------------------------
 # Preview + confirmations
 # ---------------------------------------------------------------------------
@@ -523,6 +606,12 @@ def preview_order(user: dict, confirm_high_value: bool = False) -> dict:
     r = RESTAURANT_BY_ID[cart["restaurant"]["id"]]
     if not r["is_open"]:
         raise CommerceError("RESTAURANT_CLOSED", f"{r['name']} is closed and cannot take orders.", 409)
+    if r["city"].lower() != user["profile"]["city"].lower():
+        raise CommerceError(
+            "CITY_MISMATCH",
+            f"{r['name']} is in {r['city']}, but your delivery city is {user['profile']['city']}. Remove it and pick a dish in your city.",
+            409,
+        )
     for item in cart["items"]:
         d = DISH_BY_ID[item["dish_id"]]
         violations = check_dish_for_user(d, user["profile"])
@@ -648,6 +737,12 @@ def place_order(user: dict, confirmation_id: str | None) -> dict:
     r = RESTAURANT_BY_ID[cart["restaurant_id"]]
     if not r["is_open"]:
         raise CommerceError("RESTAURANT_CLOSED", f"{r['name']} is closed and cannot take orders.", 409)
+    if r["city"].lower() != user["profile"]["city"].lower():
+        raise CommerceError(
+            "CITY_MISMATCH",
+            f"{r['name']} is in {r['city']}, but your delivery city is {user['profile']['city']}.",
+            409,
+        )
     for item in cart["items"]:
         dish = DISH_BY_ID[item["dish_id"]]
         violations = check_dish_for_user(dish, user["profile"])
@@ -764,20 +859,67 @@ def track_order(user: dict, order_id: str | None = None) -> dict:
     return {"order": order_view(order)}
 
 
-def cancel_order(user: dict, order_id: str | None = None, reason: str | None = None) -> dict:
-    order = _find_user_order(user, order_id)
-    advance_order(order)
-    if order["status"] == "CANCELLED":
-        raise CommerceError("ORDER_ALREADY_CANCELLED", f"Order {order['id']} is already cancelled.", 409)
-    if order["status"] not in ("PLACED", "ACCEPTED", "PREPARING"):
-        raise CommerceError("CANNOT_CANCEL", f"Order {order['id']} is {order['status']} and can no longer be cancelled.", 409)
-    order["status"] = "CANCELLED"
-    order["cancelled_at"] = now_iso()
-    order["cancel_reason"] = reason or "Cancelled by user"
-    order["events"].append({"status": "CANCELLED", "at": order["cancelled_at"]})
-    save()
-    _publish(order)
-    return {"order": order_view(order), "message": f"Order {order['id']} cancelled."}
+def cancel_order(
+    user: dict,
+    order_id: str | None = None,
+    reason: str | None = None,
+    dish_id: str | None = None,
+) -> dict:
+    """Cancel an active order and remove its items from the live cart.
+
+    Without an active order (for example a pending preview), saying "cancel order"
+    empties the live cart. Pass dish_id to remove only that dish line from the cart.
+    """
+    store = db()
+    orders = [o for o in store["orders"] if o["user_id"] == user["id"]]
+    if order_id:
+        order = next((o for o in orders if o["id"] == str(order_id).upper() or o["id"] == order_id), None)
+        if not order:
+            raise CommerceError("ORDER_NOT_FOUND", f"No order {order_id} for this user.", 404)
+    else:
+        order = orders[-1] if orders else None
+
+    cancelled = False
+    if order is not None:
+        advance_order(order)
+        if order["status"] == "CANCELLED":
+            if order_id:
+                raise CommerceError("ORDER_ALREADY_CANCELLED", f"Order {order['id']} is already cancelled.", 409)
+            # Latest order is already cancelled: treat "cancel order" as "remove the draft items".
+        elif order["status"] not in ("PLACED", "ACCEPTED", "PREPARING"):
+            raise CommerceError("CANNOT_CANCEL", f"Order {order['id']} is {order['status']} and can no longer be cancelled.", 409)
+        else:
+            order["status"] = "CANCELLED"
+            order["cancelled_at"] = now_iso()
+            order["cancel_reason"] = reason or "Cancelled by user"
+            order["events"].append({"status": "CANCELLED", "at": order["cancelled_at"]})
+            cancelled = True
+            save()
+            _publish(order)
+
+    cart = _get_cart_record(user["id"])
+    before = list(cart["items"])
+    if dish_id:
+        removed, cart_view = _remove_cart_lines(user, {str(dish_id).strip().upper()})
+    elif cancelled:
+        removed, cart_view = _remove_cart_lines(user, {i["dish_id"] for i in order["items"]})
+    else:
+        removed, cart_view = _remove_cart_lines(user, None)
+
+    if cancelled:
+        msg = f"Order {order['id']} cancelled."
+        if removed:
+            msg += f" Removed {_item_names(removed)} from your cart."
+        return {"order": order_view(order), "message": msg, "cart": cart_view}
+    if not before:
+        raise CommerceError("CART_EMPTY", "Your cart is already empty and there is no active order to cancel.", 400)
+    if not removed:
+        raise CommerceError("CART_ITEM_NOT_FOUND", f"Dish {dish_id} is not in your cart.", 404)
+    return {
+        "order": None,
+        "message": f"Cancelled. Removed {_item_names(removed)} from your cart.",
+        "cart": cart_view,
+    }
 
 
 def list_orders(user: dict) -> dict:
@@ -804,10 +946,22 @@ async def simulator_loop(interval_seconds: float = 2.0) -> None:
             pass
 
 
-def get_usual(user_id: str) -> dict | None:
-    """Preference memory (G2): the dish the user orders most often."""
+def get_usual(user_id: str, city: str | None = None) -> dict | None:
+    """Preference memory (G2): a dish the user has received (DELIVERED) at least twice in their city.
+
+    A dish ordered only once, or not delivered yet, is never a usual.
+    """
     orders = sorted(
-        (o for o in db()["orders"] if o["user_id"] == user_id and o["status"] != "CANCELLED"),
+        (
+            o
+            for o in db()["orders"]
+            if o["user_id"] == user_id
+            and o["status"] == "DELIVERED"
+            and (
+                not city
+                or (RESTAURANT_BY_ID.get(o["restaurant_id"], {}).get("city", "").lower() == city.lower())
+            )
+        ),
         key=lambda o: o["placed_at"],
     )
     if not orders:
@@ -828,7 +982,10 @@ def get_usual(user_id: str) -> dict | None:
                     "restaurant_name": o["restaurant_name"],
                     "last": o["placed_at"],
                 }
-    return sorted(counts.values(), key=lambda c: (-c["count"], _neg_str(c["last"])))[0]
+    repeated = [c for c in counts.values() if c["count"] >= 2]
+    if not repeated:
+        return None
+    return sorted(repeated, key=lambda c: (-c["count"], _neg_str(c["last"])))[0]
 
 
 def _neg_str(s: str) -> str:

@@ -174,5 +174,6 @@ class TrackOrderOut(BaseModel):
 
 
 class CancelOrderOut(BaseModel):
-    order: OrderOut
+    order: OrderOut | None = None
     message: str
+    cart: CartOut | None = None

@@ -20,7 +20,7 @@ _lock = threading.RLock()
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now().astimezone().isoformat()
 
 
 def new_id(prefix: str, nbytes: int = 9) -> str:
