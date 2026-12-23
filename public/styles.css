@@ -352,6 +352,7 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; colo
 .suggestions button:hover { border-color: var(--green); color: var(--green); background: #fff; }
 .chat-form { display: flex; gap: 9px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: #fff; }
 .chat-form input { flex: 1; border-radius: 12px; padding: 12px 14px; }
+.mic-btn.listening { background: var(--red-soft); border-color: var(--red); color: var(--red); }
 .chat-form .primary { border-radius: 12px; padding: 0 20px; }
 .chat-form .primary:disabled { opacity: 0.55; }
 

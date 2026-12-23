@@ -12,3 +12,4 @@ tmp/
 .env
 .env.local
 *.log
+models/

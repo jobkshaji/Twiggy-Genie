@@ -12,6 +12,7 @@
     orderStream: null,
     trackedOrderId: null,
     stickBottom: true,
+    listening: false,
   };
 
   function esc(s) {
@@ -32,6 +33,98 @@
     if (!res.ok) throw new Error((data && (data.message || data.error)) || `Request failed (${res.status})`);
     return data;
   }
+
+  // -------------------------------------------------------------------------
+  // Voice input (English only). Records audio and transcribes it on the server
+  // with a local model, so it works without a cloud speech service.
+  // -------------------------------------------------------------------------
+  const hasMic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+  function updateMicUI() {
+    const btn = $('#mic-btn');
+    if (!btn) return;
+    btn.classList.toggle('listening', state.listening);
+    btn.textContent = state.listening ? '\u23F9' : '\uD83C\uDF99';
+    btn.title = state.listening ? 'Stop recording' : 'Speak your order';
+  }
+
+  let mediaStream = null;
+  let audioContext = null;
+  let processor = null;
+  let sourceNode = null;
+  let pcmChunks = [];
+  let recordingTimer = null;
+
+  async function startRecording() {
+    if (!hasMic) { alert('Microphone is not supported in this browser.'); return; }
+    try { mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { alert('Microphone access is blocked or unavailable.'); return; }
+    audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    sourceNode = audioContext.createMediaStreamSource(mediaStream);
+    processor = audioContext.createScriptProcessor(4096, 1, 1);
+    pcmChunks = [];
+    processor.onaudioprocess = (e) => {
+      const input = e.inputBuffer.getChannelData(0);
+      const int16 = new Int16Array(input.length);
+      for (let i = 0; i < input.length; i += 1) {
+        let s = Math.max(-1, Math.min(1, input[i]));
+        int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      pcmChunks.push(int16);
+    };
+    sourceNode.connect(processor);
+    processor.connect(audioContext.destination);
+    state.listening = true;
+    updateMicUI();
+    recordingTimer = setTimeout(stopRecording, 10000);
+  }
+
+  async function stopRecording() {
+    if (!state.listening) return;
+    if (recordingTimer) { clearTimeout(recordingTimer); recordingTimer = null; }
+    state.listening = false;
+    updateMicUI();
+    if (processor) { try { processor.disconnect(); } catch (e) { /* ignore */ } }
+    if (sourceNode) { try { sourceNode.disconnect(); } catch (e) { /* ignore */ } }
+    if (mediaStream) { mediaStream.getTracks().forEach((t) => t.stop()); }
+    if (audioContext) { try { await audioContext.close(); } catch (e) { /* ignore */ } }
+    processor = null; sourceNode = null; mediaStream = null; audioContext = null;
+
+    let total = 0;
+    for (const c of pcmChunks) total += c.length;
+    if (total === 0) { alert('No audio captured. Try again.'); return; }
+    const pcm = new Int16Array(total);
+    let off = 0;
+    for (const c of pcmChunks) { pcm.set(c, off); off += c.length; }
+    pcmChunks = [];
+
+    try {
+      const res = await fetch('/api/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream', Authorization: `Bearer ${state.token}` },
+        body: pcm.buffer,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || data.error || `Failed (${res.status})`);
+      const text = String(data.text || '').trim();
+      if (text) {
+        const input = $('#chat-input');
+        if (input) input.value = text;
+        if (input) input.value = '';
+        sendMessage(text);
+      } else {
+        alert('No speech detected. Try again and speak clearly.');
+      }
+    } catch (e) {
+      alert('Transcription failed: ' + e.message);
+    }
+  }
+
+  function toggleMic() {
+    if (state.listening) stopRecording();
+    else startRecording();
+  }
+
 
   // -------------------------------------------------------------------------
   // Auth
@@ -97,7 +190,8 @@
     const budget = Number(p.budget) || 500;
     const no = (p.allergens || []).map((a) => ALLERGEN_WORDS[a] || String(a).replace(/_/g, ' '));
     const noText = no.length ? ` with no ${no.join(' and no ')}` : '';
-    addMessage('assistant', `Hi! I am Genie. I can show restaurants, open a menu, or place an order. What would you like to eat? I will look for ${diet.word} dishes in ${p.city} under ₹${budget}${noText}.`);
+    const greetText = `Hi! I am Genie. I can show restaurants, open a menu, or place an order. What would you like to eat? I will look for ${diet.word} dishes in ${p.city} under ₹${budget}${noText}.`;
+    addMessage('assistant', greetText);
   }
 
   function renderSuggestions() {
@@ -434,6 +528,13 @@
       await refreshCart();
     }
   }
+
+  const micBtn = $('#mic-btn');
+  if (micBtn) {
+    if (!hasMic) micBtn.classList.add('hidden');
+    else micBtn.addEventListener('click', toggleMic);
+  }
+  updateMicUI();
 
   $('#chat-form').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -18,6 +18,13 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from . import commerce, config
 from . import weather
+
+try:
+    import vosk
+    _VOSK_AVAILABLE = True
+except Exception:
+    vosk = None
+    _VOSK_AVAILABLE = False
 from .agent.genie import get_or_create_session, handle_chat
 from .auth import bearer_from_header, hash_password, public_user, sign_token, user_from_token, verify_password
 from .commerce import (
@@ -517,6 +524,43 @@ async def weather_now(request: Request):
         center = config.CITY_CENTERS[c]
         profile = {"city": c, "lat": center["lat"], "lng": center["lng"]}
     return weather.context_for_profile(profile)
+
+
+# ---------------------------------------------------------------------------
+# Voice transcription (offline, Vosk)
+# ---------------------------------------------------------------------------
+
+_VOSK_MODEL = None
+
+
+def _vosk_model():
+    global _VOSK_MODEL
+    if _VOSK_MODEL is not None:
+        return _VOSK_MODEL
+    if not _VOSK_AVAILABLE:
+        return None
+    import os
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    model_dir = os.path.join(base, "models", "vosk-model-small-en-us-0.15")
+    if not os.path.isdir(model_dir):
+        return None
+    _VOSK_MODEL = vosk.Model(model_dir)
+    return _VOSK_MODEL
+
+
+@app.post("/api/transcribe")
+async def transcribe(request: Request):
+    user = _require_user(request)
+    body = await request.body()
+    if not body:
+        raise CommerceError("EMPTY_AUDIO", "No audio received.", 400)
+    model = _vosk_model()
+    if model is None:
+        raise CommerceError("NO_MODEL", "Speech model is not available on the server.", 503)
+    rec = vosk.KaldiRecognizer(model, 16000)
+    rec.AcceptWaveform(body)
+    result = json.loads(rec.FinalResult())
+    return {"text": (result.get("text") or "").strip()}
 
 
 # ---------------------------------------------------------------------------
