@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Twiggy Genie</title>
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/styles.css?v=__CSS_HASH__" />
   </head>
   <body>
     <div id="app">
@@ -68,25 +68,17 @@
         <header class="topbar">
           <div class="brand"><span class="logo">T</span> Twiggy <em>Genie</em></div>
           <div class="user-box">
-            <span id="user-chip" class="chip"></span>
+            <div id="user-chip" class="profile-chip" aria-label="Your food preferences"></div>
             <button id="profile-btn" class="ghost" type="button">Profile</button>
             <button id="logout-btn" class="ghost" type="button">Log out</button>
           </div>
         </header>
         <main class="layout">
           <section class="chat-panel">
-            <div id="messages" class="messages">
-              <div class="msg assistant">
-                <div class="bubble">Hi! I am Genie. Tell me what you want to eat, for example: <em>"order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian"</em>.</div>
-              </div>
-            </div>
-            <div class="suggestions" id="suggestions">
-              <button type="button" data-text="order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian">Spicy veg under ₹300</button>
-              <button type="button" data-text="a vegetarian dinner without dairy under 350">Dairy-free dinner</button>
-              <button type="button" data-text="chicken biryani for two">Chicken biryani for two</button>
-              <button type="button" data-text="where is my order">Track my order</button>
-              <button type="button" data-text="cancel my order">Cancel order</button>
-            </div>
+            <!-- Filled by greet() in app.js from the user profile. -->
+            <div id="messages" class="messages"></div>
+            <!-- Filled from the user profile by renderSuggestions() in app.js. -->
+            <div class="suggestions" id="suggestions"></div>
             <form id="chat-form" class="chat-form">
               <input id="chat-input" autocomplete="off" placeholder="Message Genie... e.g. make it two, or swap the paneer for something less spicy" />
               <button class="primary" type="submit" id="send-btn">Send</button>
@@ -103,9 +95,17 @@
               </div>
             </section>
             <section class="card" id="order-card">
-              <div class="card-head"><h2>Order tracking</h2></div>
+              <div class="card-head">
+                <div class="order-tabs" role="tablist">
+                  <button id="order-tab-tracking" class="order-tab active" type="button" role="tab">Order tracking</button>
+                  <button id="order-tab-history" class="order-tab" type="button" role="tab">Order history</button>
+                </div>
+              </div>
               <div id="order-body" class="order-body">
-                <p class="muted">Place an order to see live status here.</p>
+                <p class="muted">No active order. Place an order to see live status here.</p>
+              </div>
+              <div id="order-history-body" class="order-body hidden">
+                <p class="muted">No past orders yet.</p>
               </div>
             </section>
           </aside>
@@ -152,6 +152,7 @@
         </div>
       </div>
     </div>
-    <script src="/app.js"></script>
+    <script src="/message-renderer.js?v=__MR_HASH__"></script>
+    <script src="/app.js?v=__JS_HASH__"></script>
   </body>
 </html>

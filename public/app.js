@@ -7,8 +7,11 @@
     sessionId: localStorage.getItem('twiggy_session') || '',
     sending: false,
     lastCart: null,
+    orders: [],
+    orderTab: 'tracking',
     orderStream: null,
     trackedOrderId: null,
+    stickBottom: true,
   };
 
   function esc(s) {
@@ -42,7 +45,94 @@
     $('#auth-view').classList.add('hidden');
     $('#app-view').classList.remove('hidden');
     const p = state.user.profile;
-    $('#user-chip').textContent = `${state.user.name} · ${p.diet} · ${p.city} · ₹${p.budget}` + (p.allergens.length ? ` · no ${p.allergens.join(', ')}` : '');
+    renderProfileChip(state.user.name, p);
+    renderSuggestions();
+  }
+
+  // Quick-start buttons built from the user profile: diet, budget, allergens and city.
+  const DIET_WORDS = {
+    veg: { label: 'Veg', word: 'vegetarian' },
+    jain: { label: 'Jain', word: 'jain' },
+    eggetarian: { label: 'Egg', word: 'eggetarian' },
+    nonveg: { label: 'Non-veg', word: 'non-vegetarian' },
+  };
+  const ALLERGEN_WORDS = {
+    peanut: 'peanut', tree_nut: 'tree nuts', dairy: 'dairy', gluten: 'gluten',
+    soy: 'soy', egg: 'egg', shellfish: 'shellfish',
+  };
+
+  const PROFILE_ICONS = {
+    diet: '<svg class="profile-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4c-8 0-14 6-14 14 0 1.1.1 2.2.4 3.2 3.8-1.7 7.4-4.5 10-8.4 1.7-2.4 3-5.2 3.6-8.8z"/><path d="M6 18c4-4 8-8 14-14"/></svg>',
+    location: '<svg class="profile-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-4.35-6-10a6 6 0 1 1 12 0c0 5.65-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg>',
+    budget: '<svg class="profile-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 12h6M10 8c2 0 3 1 3 3s-1 3-3 3l3 4"/></svg>',
+    allergy: '<svg class="profile-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  };
+
+  function renderProfileChip(name, p) {
+    const diet = DIET_WORDS[p.diet] || { label: String(p.diet || '').replace(/^./, (c) => c.toUpperCase()) };
+    const budget = Number(p.budget) || 0;
+    const no = (p.allergens || []).map((a) => ALLERGEN_WORDS[a] || String(a).replace(/_/g, ' '));
+    const allergenLabel = no.length ? `No ${no.join(', ')}` : 'No restrictions';
+    const allergenClass = no.length ? 'allergy' : 'none';
+    const el = $('#user-chip');
+    if (!el) return;
+    el.innerHTML = `
+      <div class="profile-top">
+        <span class="profile-name">${esc(name)}</span>
+        <span class="profile-active"><span class="active-dot"></span>Active</span>
+      </div>
+      <div class="profile-tags">
+        <span class="profile-tag diet">${PROFILE_ICONS.diet}<span>${esc(diet.label)}</span></span>
+        <span class="profile-tag location">${PROFILE_ICONS.location}<span>${esc(p.city)}</span></span>
+        <span class="profile-tag budget">${PROFILE_ICONS.budget}<span>₹${esc(budget)}</span></span>
+        <span class="profile-tag ${allergenClass}">${PROFILE_ICONS.allergy}<span>${esc(allergenLabel)}</span></span>
+      </div>
+    `;
+  }
+
+  // Greeting from the profile: diet, city, budget and allergens.
+  function greet() {
+    const p = state.user.profile;
+    const diet = DIET_WORDS[p.diet] || DIET_WORDS.veg;
+    const budget = Number(p.budget) || 500;
+    const no = (p.allergens || []).map((a) => ALLERGEN_WORDS[a] || String(a).replace(/_/g, ' '));
+    const noText = no.length ? ` with no ${no.join(' and no ')}` : '';
+    addMessage('assistant', `Hi! I am Genie. I can show restaurants, open a menu, or place an order. What would you like to eat? I will look for ${diet.word} dishes in ${p.city} under ₹${budget}${noText}.`);
+  }
+
+  function renderSuggestions() {
+    const box = $('#suggestions');
+    if (!box || !state.user) return;
+    const p = state.user.profile;
+    const diet = DIET_WORDS[p.diet] || DIET_WORDS.veg;
+    const budget = Number(p.budget) || 500;
+    const no = (p.allergens || []).map((a) => ALLERGEN_WORDS[a] || String(a).replace(/_/g, ' '));
+    const safe = no.length ? ` with no ${no.join(' and no ')}` : '';
+    const chips = [
+      { label: `${diet.label} under ₹${budget}`, text: `show me ${diet.word} options under ₹${budget}${safe}` },
+    ];
+    if (no.length) {
+      chips.push({ label: `No ${no.join(', ')}`, text: `show me ${diet.word} options with no ${no.join(' and no ')}` });
+    }
+    chips.push({
+      label: `Chinese in ${p.city}`,
+      text: `show me chinese ${diet.word} options in ${p.city} under ₹${budget}${safe}`,
+    });
+    if (p.diet === 'nonveg') {
+      chips.push({ label: 'Chicken biryani for two', text: `chicken biryani for two${safe}` });
+    } else {
+      chips.push({ label: 'Healthy snacks', text: `show me some healthy snacks${safe}` });
+    }
+    chips.push({ label: 'Track my order', text: 'where is my order' });
+    chips.push({ label: 'Cancel order', text: 'cancel my order' });
+    box.innerHTML = '';
+    for (const c of chips) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.text = c.text;
+      btn.textContent = c.label;
+      box.appendChild(btn);
+    }
   }
 
   $('#tab-login').addEventListener('click', () => {
@@ -93,9 +183,11 @@
     state.user = out.user;
     localStorage.setItem('twiggy_token', state.token);
     showApp();
+    // A fresh login starts an empty chat, so greet from the saved profile.
+    messagesEl.innerHTML = '';
+    greet();
     await refreshCart();
-    const orders = await api('/api/orders').catch(() => null);
-    if (orders && orders.orders && orders.orders.length) renderOrder(orders.orders[orders.orders.length - 1]);
+    await refreshOrders();
   }
 
   $('#logout-btn').addEventListener('click', () => {
@@ -137,6 +229,16 @@
       state.user = out.user;
       showApp();
       $('#profile-saved').textContent = 'Saved.';
+      // A profile change starts a fresh chat so old options (for example from
+      // another city or diet) are not reused.
+      state.sessionId = '';
+      localStorage.removeItem('twiggy_session');
+      messagesEl.innerHTML = '';
+      greet();
+      await refreshCart();
+      await refreshOrders();
+      const me = await api('/api/me');
+      if (me.usual) addMessage('assistant', `Welcome back! Your usual is ${me.usual.name} from ${me.usual.restaurant_name}. Say "my usual" to order it again.`);
     } catch (err) {
       $('#profile-saved').textContent = err.message;
       $('#profile-saved').style.color = 'var(--red)';
@@ -148,19 +250,51 @@
   // -------------------------------------------------------------------------
   const messagesEl = $('#messages');
 
-  function addMessage(role, text) {
-    const wrap = document.createElement('div');
-    wrap.className = `msg ${role}`;
-    const bubble = document.createElement('div');
-    bubble.className = 'bubble';
-    bubble.textContent = text || '';
-    wrap.appendChild(bubble);
-    messagesEl.appendChild(wrap);
-    messagesEl.scrollTop = messagesEl.scrollHeight;
-    return { wrap, bubble };
+  // Replies are plain text. message-renderer.js turns them into blocks that
+  // suit their content: prose, lists, tickets, tables, code, questions.
+  function paint(el, text, interactive) {
+    if (window.GenieRender) window.GenieRender.render(el, text || '', { interactive });
+    else el.textContent = text || '';
   }
 
-  function scrollDown() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+  function addMessage(role, text, opts = {}) {
+    const wrap = document.createElement('div');
+    wrap.className = `msg ${role}`;
+    if (role === 'assistant') {
+      const avatar = document.createElement('div');
+      avatar.className = 'msg-avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      avatar.textContent = 'G';
+      wrap.appendChild(avatar);
+    }
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    if (opts.streaming) {
+      bubble.classList.add('streaming');
+      bubble.innerHTML = window.GenieRender ? window.GenieRender.typing() : '…';
+    } else {
+      paint(bubble, text, role === 'assistant');
+    }
+    body.appendChild(bubble);
+    wrap.appendChild(body);
+    messagesEl.appendChild(wrap);
+    state.stickBottom = true;
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return { wrap, bubble, body };
+  }
+
+  // Follow new content only while the user is at the bottom. If the user scrolls
+  // up to read older messages, new tool calls or reply chunks do not pull them back.
+  messagesEl.addEventListener('scroll', () => {
+    state.stickBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 40;
+  });
+
+  function scrollDown() {
+    if (!state.stickBottom) return;
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
 
   function makeTrace(container, name, args) {
     let details = container.querySelector('details.trace');
@@ -196,13 +330,24 @@
     state.sending = true;
     $('#send-btn').disabled = true;
     addMessage('user', text);
-    const { wrap: aWrap, bubble } = addMessage('assistant', '');
-    bubble.textContent = '…';
+    const { bubble, body } = addMessage('assistant', '', { streaming: true });
     const statusLine = document.createElement('div');
     statusLine.className = 'status-line';
-    aWrap.appendChild(statusLine);
+    body.appendChild(statusLine);
     const traceByName = {};
-    let replyStarted = false;
+    let rawReply = '';
+    let frame = 0;
+    // Render at most once per frame while text streams in.
+    const paintReply = () => {
+      frame = 0;
+      if (!rawReply) {
+        bubble.innerHTML = window.GenieRender ? window.GenieRender.typing() : '…';
+      } else {
+        paint(bubble, rawReply, true);
+      }
+      scrollDown();
+    };
+    const schedulePaint = () => { if (!frame) frame = requestAnimationFrame(paintReply); };
 
     try {
       const res = await fetch('/api/chat', {
@@ -221,12 +366,12 @@
       let dataLines = [];
       const handleEvent = (event, data) => {
         if (event === 'delta') {
-          if (!replyStarted) { bubble.textContent = ''; replyStarted = true; statusLine.textContent = ''; }
-          bubble.textContent += data.text || '';
-          scrollDown();
+          if (!rawReply) statusLine.textContent = '';
+          rawReply += data.text || '';
+          schedulePaint();
         } else if (event === 'tool_call') {
           statusLine.textContent = `Calling ${data.name}…`;
-          traceByName[data.name] = makeTrace(aWrap, data.name, data.args);
+          traceByName[data.name] = makeTrace(body, data.name, data.args);
         } else if (event === 'tool_result') {
           finishTrace(traceByName[data.name], data.ok, data.ok ? data.result : { error: data.error });
         } else if (event === 'status') {
@@ -236,20 +381,25 @@
         } else if (event === 'cart') {
           renderCart(data);
         } else if (event === 'order') {
-          renderOrder(data);
-          trackOrder(data.order_id);
-          // Placing an order clears the cart on the server; mirror that in the panel.
-          renderCart({ items: [], item_count: 0 });
+          // Refresh from the server so the cart panel and order cards match real state.
+          refreshCart();
+          if (!isTerminal(data)) setOrderTab('tracking');
+          refreshOrders();
         } else if (event === 'done') {
           if (data.session_id) { state.sessionId = data.session_id; localStorage.setItem('twiggy_session', data.session_id); }
-          if (!replyStarted) { bubble.textContent = data.reply || ''; replyStarted = true; }
+          rawReply = rawReply || data.reply || '';
+          if (frame) { cancelAnimationFrame(frame); frame = 0; }
+          paintReply();
+          bubble.classList.remove('streaming');
           statusLine.textContent = '';
           // keep the trace visible but collapsed after the turn
-          const det = aWrap.querySelector('details.trace');
+          const det = body.querySelector('details.trace');
           if (det) { det.open = false; const n = det.querySelectorAll('.trace-item').length; det.querySelector('summary').textContent = `Tool calls (${n})`; }
         } else if (event === 'error') {
-          bubble.textContent = data.message || 'Something went wrong.';
-          bubble.style.color = 'var(--red)';
+          rawReply = data.message || 'Something went wrong.';
+          if (frame) { cancelAnimationFrame(frame); frame = 0; }
+          paintReply();
+          bubble.classList.remove('streaming');
         }
       };
       while (true) {
@@ -272,13 +422,16 @@
         }
       }
     } catch (err) {
-      bubble.textContent = `Error: ${err.message}`;
-      bubble.style.color = 'var(--red)';
+      rawReply = `Error: ${err.message}`;
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      paintReply();
+      bubble.classList.remove('streaming');
       statusLine.textContent = '';
     } finally {
       state.sending = false;
       $('#send-btn').disabled = false;
       scrollDown();
+      await refreshCart();
     }
   }
 
@@ -294,6 +447,15 @@
   $('#suggestions').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-text]');
     if (btn) sendMessage(btn.dataset.text);
+  });
+
+  // Chips and option cards inside a reply send their own short answer.
+  messagesEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-send]');
+    if (!btn || state.sending) return;
+    e.preventDefault();
+    const text = btn.getAttribute('data-send');
+    if (text) sendMessage(text);
   });
 
   // -------------------------------------------------------------------------
@@ -367,7 +529,78 @@
     PREPARING: 'Preparing your food',
     OUT_FOR_DELIVERY: 'Out for delivery',
     DELIVERED: 'Delivered',
+    CANCELLED: 'Cancelled',
   };
+
+  function isTerminal(order) {
+    return !order || order.status === 'DELIVERED' || order.status === 'CANCELLED';
+  }
+
+  function pickActiveOrder(orders) {
+    for (let i = orders.length - 1; i >= 0; i -= 1) {
+      if (!isTerminal(orders[i])) return orders[i];
+    }
+    return null;
+  }
+
+  function setOrderTab(tab) {
+    state.orderTab = tab;
+    $('#order-tab-tracking').classList.toggle('active', tab === 'tracking');
+    $('#order-tab-history').classList.toggle('active', tab === 'history');
+    $('#order-body').classList.toggle('hidden', tab !== 'tracking');
+    $('#order-history-body').classList.toggle('hidden', tab !== 'history');
+  }
+
+  function renderTracking(order) {
+    if (!order) {
+      $('#order-body').innerHTML = '<p class="muted">No active order. Place an order to see live status here.</p>';
+      return;
+    }
+    renderOrder(order);
+  }
+
+  function renderHistory(orders) {
+    const body = $('#order-history-body');
+    if (!body) return;
+    if (!orders || !orders.length) {
+      body.innerHTML = '<p class="muted">No past orders yet.</p>';
+      return;
+    }
+    body.innerHTML = orders.slice().reverse().map((o) => {
+      const label = STATUS_LABELS[o.status] || o.status;
+      const cls = o.status === 'CANCELLED' ? 'cancelled' : o.status === 'DELIVERED' ? 'delivered' : '';
+      const items = (o.items || []).map((i) => `${esc(i.name)} ×${i.quantity}`).join(', ');
+      const when = o.placed_at ? new Date(o.placed_at).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      return `
+        <div class="history-item">
+          <div class="history-head">
+            <span class="order-title">${esc(o.order_id)}</span>
+            <span class="status-pill ${cls}">${esc(label)}</span>
+          </div>
+          <div class="order-meta">${items}<br/>${esc(o.restaurant.name)} · Total ₹${o.total} · ${when}</div>
+        </div>`;
+    }).join('');
+  }
+
+  async function refreshOrders() {
+    let orders = [];
+    try {
+      const out = await api('/api/orders');
+      orders = out.orders || [];
+    } catch {
+      orders = state.orders || [];
+    }
+    state.orders = orders;
+    const active = pickActiveOrder(orders);
+    renderTracking(active);
+    renderHistory(orders.filter((o) => !active || o.order_id !== active.order_id));
+    if (active) {
+      if (state.trackedOrderId !== active.order_id || !state.orderStream) trackOrder(active.order_id);
+    } else {
+      if (state.orderStream) { state.orderStream.close(); state.orderStream = null; }
+      state.trackedOrderId = null;
+    }
+  }
 
   function renderOrder(order) {
     const body = $('#order-body');
@@ -391,7 +624,8 @@
     if (btn) btn.addEventListener('click', async () => {
       try {
         const out = await api(`/api/orders/${encodeURIComponent(order.order_id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: 'Cancelled from Genie app' }) });
-        renderOrder(out.order);
+        await refreshCart();
+        await refreshOrders();
         addMessage('assistant', `Order ${out.order.order_id} is cancelled.`);
       } catch (err) {
         addMessage('assistant', `Could not cancel: ${err.message}`);
@@ -405,10 +639,17 @@
     const es = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/stream?token=${encodeURIComponent(state.token)}`);
     state.orderStream = es;
     es.addEventListener('order', (e) => {
-      try { renderOrder(JSON.parse(e.data)); } catch { /* ignore */ }
+      try {
+        const o = JSON.parse(e.data);
+        if (isTerminal(o)) refreshOrders();
+        else renderOrder(o);
+      } catch { /* ignore */ }
     });
     es.onerror = () => { /* browser reconnects automatically */ };
   }
+
+  $('#order-tab-tracking').addEventListener('click', () => setOrderTab('tracking'));
+  $('#order-tab-history').addEventListener('click', () => { setOrderTab('history'); refreshOrders(); });
 
   // -------------------------------------------------------------------------
   // Boot
@@ -419,10 +660,10 @@
       const me = await api('/api/me');
       state.user = me.user;
       showApp();
+      messagesEl.innerHTML = '';
+      greet();
       await refreshCart();
-      const orders = await api('/api/orders').catch(() => null);
-      const latest = orders && orders.orders && orders.orders[orders.orders.length - 1];
-      if (latest) { renderOrder(latest); if (latest.cancellable) trackOrder(latest.order_id); }
+      await refreshOrders();
       if (me.usual) addMessage('assistant', `Welcome back! Your usual is ${me.usual.name} from ${me.usual.restaurant_name}. Say "my usual" to order it again.`);
     } catch {
       state.token = '';
