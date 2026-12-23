@@ -42,6 +42,11 @@ STOPWORDS = ACTION_WORDS | {
     "swap", "replace", "switch", "keep", "use",
     "provide", "offer", "serve", "suggest", "recommend", "option", "options",
     "prefer", "preference", "based", "diet",
+    # Conversational / greeting words: never a dish or restaurant name.
+    "hi", "hello", "hey", "howdy", "how", "are", "morning", "afternoon", "evening",
+    "night", "day", "bye", "goodbye", "greetings", "greeting", "who", "going", "bored",
+    "right", "great", "fine", "am", "im", "m", "up", "whats", "what's", "r", "u",
+    "have", "nice", "lovely", "awesome", "cool", "thanks", "thank",
 }
 
 # Extra food words that are not in the dish seed but are common in chat.
@@ -54,6 +59,17 @@ EXTRA_VOCAB = {
     "gulab", "jamun", "sandwich", "burger", "pizza", "pasta", "noodle", "noodles",
     "momo", "momos", "roll", "wrap", "soup", "cake", "pancake", "pancakes", "sushi",
     "taco", "tacos", "fries", "milkshake", "lassi", "tasty", "yummy", "spices",
+}
+
+# Words that name a listing or a browse choice, not a dish. A misspelling of
+# these words ("restauraunts", "resturants", "menues") is fixed to the plain
+# word, so "show all available restauraunts" is a listing request and never a
+# dish called "restauraunts".
+INTENT_WORDS = {
+    "restaurant", "restaurants", "menu", "menus", "cuisine", "cuisines",
+    "option", "options", "choice", "choices", "outlet", "outlets",
+    "eatery", "eateries", "joint", "joints", "cafe", "cafes", "shop", "shops",
+    "place", "places", "vendor", "vendors",
 }
 
 # Words that must never be "corrected" into a food word.
@@ -75,6 +91,9 @@ COMMON_WORDS = {
     "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "mind", "sorry", "else", "different", "other", "others", "instead", "changed",
     "decide", "decided", "leave", "forget", "nevermind", "actually", "maybe", "wait",
+    "hi", "hello", "hey", "howdy", "how", "morning", "afternoon", "evening", "night",
+    "day", "bye", "goodbye", "who", "going", "bored", "right", "great", "fine",
+    "have", "nice", "lovely", "awesome", "cool", "thanks", "thank", "up",
 }
 
 # Synonym groups: words in one group mean the same thing for search.
@@ -147,10 +166,28 @@ def _too_far(word: str, target: str) -> bool:
 
 
 def correct_word(word: str) -> str:
-    """Fix a small typo in one food word. Unrelated words stay the same."""
+    """Fix a small typo in one food or listing word. Unrelated words stay the same."""
     w = word.lower()
     if len(w) < 4 or w in VOCAB or w in COMMON_WORDS:
         return word
+    # A listing word such as "restauraunts" or "menue" comes back as the plain
+    # word before any food word is tried.
+    if len(w) >= 5:
+        intent_best: tuple[int, float, str] | None = None
+        for v in INTENT_WORDS:
+            if abs(len(v) - len(w)) > 2:
+                continue
+            dist = edit_distance(w, v)
+            if dist > 2:
+                continue
+            ratio = SequenceMatcher(None, w, v).ratio()
+            if ratio < 0.8 or w[0] != v[0]:
+                continue
+            cand = (dist, -ratio, v)
+            if intent_best is None or cand < intent_best:
+                intent_best = cand
+        if intent_best:
+            return intent_best[2]
     best: tuple[int, float, str] | None = None
     for v in VOCAB:
         if abs(len(v) - len(w)) > 2:

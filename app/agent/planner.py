@@ -12,7 +12,15 @@ from typing import Any, Callable
 
 from ..commerce import CITY_ALIASES, normalize_allergen
 from ..config import CITY_CENTERS, DELIVERY_FEE
-from ..semantics import STOPWORDS, correct_typos, is_food_query, query_category, semantic_match
+from ..semantics import (
+    STOPWORDS,
+    correct_typos,
+    is_food_query,
+    names_food,
+    query_category,
+    semantic_match,
+    semantic_text_match,
+)
 from ..weather import context_for_profile
 from .mcp_client import McpToolClient, ToolCallResult, clean_error as clean_tool_error
 
@@ -154,6 +162,9 @@ GENERIC_DISH_FILLER = {
     "clear", "great", "lovely", "awesome", "cool", "please proceed",
     "provide", "offer", "serves", "serve", "recommend", "suggest", "prefer", "preference",
     "based", "diet", "options?",
+    "hi", "hello", "hey", "howdy", "how", "are", "you", "morning", "afternoon", "evening",
+    "night", "day", "bye", "goodbye", "who", "going", "bored", "right", "great", "fine",
+    "have", "nice", "lovely", "awesome", "cool", "thanks", "thank", "up", "am", "im",
 }
 
 ALLERGEN_ALONE = {"peanut", "peanuts", "nut", "nuts", "dairy", "milk", "gluten", "wheat", "soy", "soya", "egg", "eggs", "shellfish"}
@@ -443,9 +454,35 @@ def is_list_request(parsed: ParsedRequest) -> bool:
         return True
     if ORDER_NOW_RE.search(parsed.lower):
         return False
-    # "chicken biryani", "chinese food", "healthy snacks": a food request with
+        # "chicken biryani", "chinese food", "healthy snacks": a food request with
     # no order word. Show the matches first and let the user choose.
     return bool(parsed.dish_query or parsed.category or parsed.cuisine or parsed.diet_hint)
+
+
+# A word that names a place to order from, not a dish. Spelling mistakes are
+# fixed by correct_typos, so "restauraunts" and "resturants" count too.
+RESTAURANT_NOUN_RE = re.compile(
+    r"\b(?:restaurants?|outlets?|eater(?:y|ies)|joints?|cafes?|shops?|places?|vendors?)\b", re.I
+)
+RESTAURANT_ASK_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:show|list|display|find|give|tell|provide|send|what|which|where|any|all|"
+    r"do you have|can you|could you|are there|is there)\b"
+    r"|\boptions?\b|\bchoices?\b|\bavailable\b|\bnear me\b|\bopen now\b|\bdeliver(?:s|ing)? (?:to )?here\b",
+    re.I,
+)
+
+
+def wants_restaurant_list(text: str) -> bool:
+    """True when the user asks which restaurants they can order from.
+
+    Any wording works: "show all available restaurants", "what restaurant
+    options are there", "find every place open now". A named restaurant or a
+    dish is not a listing request.
+    """
+    low = correct_typos((text or "").lower())
+    if not low:
+        return False
+    return bool(RESTAURANT_NOUN_RE.search(low) and RESTAURANT_ASK_RE.search(low))
 
 
 def pick_listed_option(message: str, options: list[dict]) -> dict | None:
@@ -586,6 +623,34 @@ def format_order(o: dict) -> str:
     )
 
 
+def _is_greeting(text: str) -> bool:
+    """True when the message is small talk or a greeting, not a food request."""
+    lower = (text or "").lower().strip()
+    if not lower:
+        return False
+    # A bare number or ordinal ("1", "the second one") is a pick or a short
+    # answer, not small talk.
+    if re.fullmatch(r"(?:option|no\.?|number|#)?\s*\d{1,2}\s*\.?", lower):
+        return False
+    if re.fullmatch(r"(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+one)?", lower):
+        return False
+    if re.search(
+        r"\b(hi|hello|hey|howdy|how are you|how r u|good morning|good afternoon|good evening|good night|good day|"
+        r"thanks|thank you|thank u|bye|goodbye|see you|have a (?:nice|good|great) day|what can you do|"
+        r"who are you|what are you|i am bored|i'm bored|how is it going|whats up|what's up|nice to meet)\b",
+        lower,
+    ):
+        return True
+    # No food/order/list/restaurant words at all -> conversational.
+    if not names_food(text) and not re.search(
+        r"\b(order|menu|restaurant|options?|choices?|dishes?|food|cuisine|cart|track|cancel|show|list|available|"
+        r"search|find|get me|i want|i need|suggest|recommend|something|hungry|craving|eat)\b",
+        lower,
+    ):
+        return True
+    return False
+
+
 async def run_planner(
     client: McpToolClient,
     user: dict,
@@ -696,6 +761,45 @@ async def run_planner(
             return ToolCallResult(ok=False, error=await swap_offer(dish_id, restaurant_id, qty))
         keep = bool(has_items) and bool(restaurant_id) and current_id == restaurant_id
         return await call("add_to_cart", {"dish_id": dish_id, "quantity": qty, "replace_cart": not keep})
+
+    async def open_menu(restaurant_id: str, fallback_name: str = "") -> dict:
+        """Show the safe dishes of one restaurant and wait for a pick."""
+        session["pending"] = None
+        menu_res = await call("get_menu", {"restaurant_id": restaurant_id, "only_safe": True})
+        if not menu_res.ok:
+            return result(f"I could not open that menu: {friendly_error(menu_res.error)}")
+        menu_rest = menu_res.data.get("restaurant") or {}
+        rest_name = menu_rest.get("name") or fallback_name or "that restaurant"
+        dishes = [d for d in (menu_res.data.get("dishes") or []) if d.get("safe_for_you", True)][:12]
+        if not dishes:
+            return result(
+                f"{rest_name} has no dish that fits your diet and allergies right now. "
+                "Tell me another restaurant or a dish, and I will look again."
+            )
+        lines = [f"Here are the safe dishes at {rest_name}:"]
+        for i, d in enumerate(dishes, 1):
+            lines.append(
+                f"{i}. {d['name']} — ₹{d['price']} — about {d['eta_minutes']} min — "
+                f"spice {d['spice_level']}/5, rating {d['rating']}"
+            )
+        lines.append("Nothing was added to your cart. Reply with the number or the dish name and I will add it.")
+        session["last_options"] = [
+            {
+                "index": i,
+                "dish_id": d["id"],
+                "name": d["name"],
+                "restaurant_id": d["restaurant_id"],
+                "restaurant_name": rest_name,
+                "price": d["price"],
+                "eta_minutes": d["eta_minutes"],
+            }
+            for i, d in enumerate(dishes, 1)
+        ]
+        session["last_options_age"] = 0
+        session["last_options_qty"] = None
+        session["last_restaurants"] = None
+        session["menu_restaurant_id"] = restaurant_id
+        return result("\n".join(lines))
 
     parsed = parse_request(message)
     if session.get("last_options"):
@@ -962,6 +1066,27 @@ async def run_planner(
             done["reply"] = f"Added {picked['name']} from {picked['restaurant_name']} (x{qty}).\n" + done["reply"]
             return done
 
+    # A pick from the restaurant list shown in the last turn opens that menu.
+    rest_list = session.get("last_restaurants") or []
+    # A food word ("biryani", "paneer") is a dish request, not a restaurant
+    # pick, even when a restaurant name happens to contain that word.
+    if rest_list and no_action and not parsed.restaurant_query and not (
+        parsed.dish_query and not parsed.generic_dish
+    ) and not parsed.cuisine and not parsed.category:
+        chosen = pick_listed_option(message, rest_list)
+        if chosen:
+            session["last_restaurants"] = None
+            return await open_menu(chosen["id"], chosen["name"])
+
+    # A bare number or ordinal with no list to pick from (the list expired, or
+    # the pick is out of range): ask which dish instead of guessing one.
+    if re.fullmatch(r"(?:option|no\.?|number|#)?\s*\d{1,2}\s*\.?", message.strip().lower()):
+        session["pending"] = None
+        return result(
+            "I do not have a numbered list on screen now. Tell me the dish name, or what you would like to eat, "
+            "and I will show the options."
+        )
+
     # ------------------------------------------------------------------
     # 3. Clarification follow-up: merge the earlier text with the new answer
     # ------------------------------------------------------------------
@@ -1031,6 +1156,100 @@ async def run_planner(
             )
 
     # ------------------------------------------------------------------
+    # 4a. "Show me the menu of <name>": the name is a restaurant, not a dish.
+    # ------------------------------------------------------------------
+    if (
+        re.search(r"\bmenus?\b", effective.lower)
+        and effective.generic_dish
+        and effective.dish_query
+        and not effective.restaurant_query
+        and not effective.same_restaurant
+    ):
+        wanted = effective.dish_query
+        search = await call("search_restaurants", {"city": profile["city"], "open_only": False, "limit": 50})
+        lst: list[dict] = search.data["restaurants"] if search.ok else []
+        match = next((r for r in lst if r["name"].lower() == wanted.lower()), None)
+        if match is None:
+            match = next((r for r in lst if semantic_text_match(r["name"], wanted)), None)
+        if match is None:
+            open_all = [r for r in lst if r["is_open"] and r.get("safe_dish_count", 1) > 0][:8]
+            reply = f'I could not find a restaurant called "{wanted.title()}" in {profile["city"]}.'
+            if open_all:
+                reply += "\n\nRestaurants open now:\n" + "\n".join(
+                    f"{i}. {r['name']} — {r['cuisine']} — rating {r['rating']}"
+                    for i, r in enumerate(open_all, 1)
+                )
+                reply += "\n\nTell me which one you want the menu of."
+                session["last_restaurants"] = [{"id": r["id"], "name": r["name"]} for r in open_all]
+            session["pending"] = None
+            return result(reply)
+        if not match["is_open"]:
+            session["pending"] = None
+            return result(
+                f"{match['name']} is closed right now, so its menu is not available. "
+                "Tell me another restaurant and I will open it."
+            )
+        return await open_menu(match["id"], match["name"])
+
+    # ------------------------------------------------------------------
+    # 4b. Greeting / small talk: answer in words, no food search.
+    # ------------------------------------------------------------------
+    food_ask = bool(
+        (parsed.dish_query and names_food(parsed.dish_query))
+        or parsed.cuisine
+        or parsed.category
+        or parsed.restaurant_query
+    )
+    if _is_greeting(message) and not food_ask:
+        # A conversational reply gets no time or weather note.
+        low_msg = message.lower()
+        if re.search(r"\b(thanks|thank you|thank u)\b", low_msg):
+            reply = "You're welcome! Tell me if you want something else to eat."
+        elif re.search(r"\b(bye|goodbye|see you)\b", low_msg):
+            reply = "Goodbye! Come back when you are hungry and I will help you order."
+        else:
+            reply = "Hi! I'm good, thank you. What would you like to eat? I can show restaurants, menus, or help you order."
+        session["pending"] = None
+        return result(reply)
+
+    # ------------------------------------------------------------------
+    # 4c. The user asks which restaurants are available: list them all and
+    # wait for a pick. No dish search runs on this turn.
+    # ------------------------------------------------------------------
+    if (
+        wants_restaurant_list(message)
+        and not food_ask
+        and not effective.restaurant_query
+        and not effective.same_restaurant
+    ):
+        search = await call("search_restaurants", {"city": profile["city"], "open_only": True, "limit": 50})
+        if not search.ok:
+            return result(f"I could not look up the restaurants: {friendly_error(search.error)}")
+        rests = [r for r in (search.data.get("restaurants") or []) if r.get("is_open")]
+        safe_rests = [r for r in rests if r.get("safe_dish_count", 1) > 0]
+        if not rests:
+            session["last_restaurants"] = None
+            return result(f"No restaurants are open in {profile['city']} right now. Please try again later.")
+        if not safe_rests:
+            session["last_restaurants"] = None
+            return result(
+                f"{len(rests)} restaurants are open in {profile['city']}, but none has a dish that fits "
+                "your diet and allergies. Tell me a dish and I will look for a safe match."
+            )
+        lines = [f"Here are the {len(safe_rests)} restaurants open now in {profile['city']}:\n"]
+        for i, r in enumerate(safe_rests, 1):
+            lines.append(
+                f"{i}. {r['name']} — {r['cuisine']} — rating {r['rating']} — "
+                f"about {r['eta_minutes']} min"
+            )
+        lines.append("Reply with the number or the name of a restaurant, and I will show its safe dishes.")
+        session["pending"] = None
+        session["last_options"] = None
+        session["last_options_age"] = 0
+        session["last_restaurants"] = [{"id": r["id"], "name": r["name"]} for r in safe_rests]
+        return result("\n".join(lines))
+
+    # ------------------------------------------------------------------
     # 5. Ambiguity check: ask exactly one clarifying question
     # ------------------------------------------------------------------
     has_constraint = bool(
@@ -1047,9 +1266,9 @@ async def run_planner(
     )
     if not has_constraint:
         session["pending"] = {"type": "clarify", "original_text": effective.text, "message": "What cuisine or dish would you like?"}
-        return result(
-            'Happy to order for you! What cuisine or dish would you like, and what is your budget? (For example: "a spicy veg biryani under ₹300".)'
-        )
+        # No time note here: this is a question back to the user, not a food reply.
+        reply = 'Happy to order for you! What cuisine or dish would you like, and what is your budget? (For example: "a spicy veg biryani under ₹300".)'
+        return result(reply)
 
     max_total = effective.max_total if effective.max_total is not None else profile["budget"]
     price_cap = effective.max_total - DELIVERY_FEE if effective.max_total is not None else None
@@ -1190,6 +1409,7 @@ async def run_planner(
         ]
         session["last_options_age"] = 0
         session["last_options_qty"] = qty
+        session["last_restaurants"] = None
         return result("\n".join(lines))
 
     browse = is_list_request(effective)
