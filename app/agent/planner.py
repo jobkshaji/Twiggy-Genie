@@ -47,6 +47,12 @@ WORD_NUMS = {
     "ten": 10,
 }
 
+_ALLERGEN_WORDS = {
+    "peanut", "peanuts", "nut", "nuts", "tree_nut", "dairy", "milk", "gluten",
+    "wheat", "soy", "soya", "egg", "eggs", "shellfish", "shrimp", "shrimps",
+}
+
+
 def _load_dish_phrases() -> list[str]:
     """Build dish phrases from seed data, not a hand-written list."""
     try:
@@ -58,12 +64,20 @@ def _load_dish_phrases() -> list[str]:
         dishes = []
     phrases: set[str] = set()
     for dish in dishes:
-        name = str(dish.get("name") or "").strip().lower()
-        if name:
-            phrases.add(name)
-            for word in re.findall(r"[a-z]+", name):
-                if len(word) >= 4:
-                    phrases.add(word)
+        name = re.sub(r"\s*\([^)]*\)", "", str(dish.get("name") or "")).strip().lower()
+        if not name:
+            continue
+        words = name.split()
+        for i in range(len(words)):
+            for j in range(i + 1, min(i + 4, len(words) + 1)):
+                phrase = " ".join(words[i:j])
+                if len(phrase) >= 4 and phrase not in _ALLERGEN_WORDS:
+                    phrases.add(phrase)
+        for word in words:
+            # Allergen words must not become dish queries: "no peanuts" would
+            # otherwise be read as a request for a peanut dish.
+            if len(word) >= 4 and word not in _ALLERGEN_WORDS:
+                phrases.add(word)
     return sorted(phrases, key=lambda p: (-len(p), p))
 
 
