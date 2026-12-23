@@ -52,6 +52,10 @@ CITY_CENTERS = {
     "Pune": {"lat": 18.5204, "lng": 73.8567},
 }
 
+WEATHER_API_KEY = os.environ.get("WEATHER_API_KEY") or ""
+WEATHER_API_URL = os.environ.get("WEATHER_API_URL") or "https://api.weatherapi.com/v1/current.json"
+WEATHER_CACHE_TTL_SECONDS = int(os.environ.get("WEATHER_CACHE_TTL_SECONDS") or 600)
+
 DIETS = ("veg", "jain", "eggetarian", "nonveg")
 KNOWN_ALLERGENS = ("peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish")
 

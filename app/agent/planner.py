@@ -13,6 +13,7 @@ from typing import Any, Callable
 from ..commerce import CITY_ALIASES, normalize_allergen
 from ..config import CITY_CENTERS, DELIVERY_FEE
 from ..semantics import STOPWORDS, correct_typos, is_food_query, query_category, semantic_match
+from ..weather import context_for_profile
 from .mcp_client import McpToolClient, ToolCallResult, clean_error as clean_tool_error
 
 Emit = Callable[[str, dict], None]
@@ -700,6 +701,13 @@ async def run_planner(
     if session.get("last_options"):
         session["last_options_age"] = int(session.get("last_options_age") or 0) + 1
     profile = user["profile"]
+    # Time of day and weather context, used for soft suggestions only.
+    try:
+        context = context_for_profile(profile)
+    except Exception:
+        context = {"time_of_day": "", "weather": None, "hint": ""}
+    context_hint = (context.get("hint") or "").strip()
+
     # An explicit "non veg" request overrides a looser stored diet; the stored
     # veg/jain/eggetarian diet still wins over a general request.
     eff_diet = "nonveg" if parsed.diet_hint == "nonveg" else _stricter_diet(profile["diet"], parsed.diet_hint)
@@ -1121,8 +1129,33 @@ async def run_planner(
                 for d in m.data["dishes"]:
                     consider(d, m.data["restaurant"])
 
+    def _context_boost(dish: dict) -> int:
+        boost = 0
+        name = (dish.get("name") or "").lower()
+        light = bool(LIGHT_RE.search(name))
+        spicy = int(dish.get("spice_level") or 0) >= 3
+        tod = context.get("time_of_day") or ""
+        if tod in ("breakfast", "snack", "late night") and light:
+            boost += 2
+        weather = context.get("weather") or {}
+        temp = weather.get("temp_c")
+        if isinstance(temp, (int, float)):
+            if temp >= 30:
+                if light:
+                    boost += 2
+                if spicy:
+                    boost -= 1
+            elif temp <= 15:
+                if spicy:
+                    boost += 2
+        cond = str(weather.get("condition") or "").lower()
+        if "rain" in cond or "drizzle" in cond or "thunder" in cond:
+            if spicy:
+                boost += 1
+        return boost
+
     def sort_cands(arr: list[dict]) -> list[dict]:
-        arr.sort(key=lambda c: (-c["dish"]["rating"], c["dish"]["price"], c["dish"]["eta_minutes"]))
+        arr.sort(key=lambda c: (-c["dish"]["rating"], -_context_boost(c["dish"]), c["dish"]["price"], c["dish"]["eta_minutes"]))
         return arr
 
     # ------------------------------------------------------------------
@@ -1171,9 +1204,14 @@ async def run_planner(
         if effective.cuisine:
             label_parts.append(effective.cuisine)
         label = " ".join(label_parts) or "safe"
+        intro = f"Here are the {label} options I can order for you in {profile['city']}:"
+        if context_hint and "right now" not in intro.lower() and not any(
+            w in intro.lower() for w in [x for x in re.findall(r"[a-z]+", context_hint.lower()) if len(x) > 3]
+        ):
+            intro += f" Right now: {context_hint}."
         return show_options(
             safe_cands,
-            f"Here are the {label} options I can order for you in {profile['city']}:",
+            intro,
             effective.qty,
         )
 

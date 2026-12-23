@@ -30,6 +30,7 @@ from ..config import DELIVERY_FEE, llm_config
 from .mcp_client import McpToolClient
 from ..semantics import is_food_query, names_food, semantic_match
 from .planner import DIET_RANK, dish_matches, format_preview, friendly_error, is_list_request, is_safe, parse_request, pick_listed_option, run_planner
+from ..weather import context_for_profile
 
 Emit = Callable[[str, dict], None]
 
@@ -80,6 +81,8 @@ Tool tips:
 - Every restaurant and dish must be in the user's current profile city. Always search in the profile city. Never pass another city, and never reuse a restaurant id from an earlier message if it is not in the profile city. If nothing matches in the city, say so instead of offering another city.
 - Never mention tool names, tool limits, internal errors or token limits to the user. If a limit or a failed call stops you, reply with a short food or order answer only.
 Rules:
+- When the user asks for a suggestion, use the Current context (time of day and weather) in the profile line to guide the dish you pick (light dishes in heat, hot or spicy dishes in cold or rain, lighter dishes late at night).
+- When you suggest a dish, say the current time or weather in one short phrase, for example "It is dinner time in Mumbai" or "It is hot in Bengaluru today".
 - Only add dishes that are safe_for_you=true. Respect the user's diet and allergens. The server rejects unsafe dishes anyway.
 - If the request is truly ambiguous (for example "something nice"), ask exactly one short clarifying question before searching.
 - Never write a preview, total or confirmation question yourself. After add_to_cart you MUST call preview_order and quote its result (items, fee, total), then STOP and wait for an explicit yes in the next user message. End with: Shall I place the order? Reply "yes" to confirm.
@@ -577,6 +580,11 @@ async def run_llm_agent(
         return outcome
 
     profile = user["profile"]
+    try:
+        weather_context = context_for_profile(profile)
+    except Exception:
+        weather_context = {"time_of_day": "", "weather": None, "hint": ""}
+    weather_hint = (weather_context.get("hint") or "").strip()
     # Constraints stated in this turn (for example "provide me some veg option")
     # are enforced in code for this turn, together with the stored profile.
     turn_diet = _stricter_diet(profile["diet"], parsed_in.diet_hint)
@@ -684,6 +692,11 @@ async def run_llm_agent(
         profile_line += f" For this turn avoid these allergens too: {', '.join(turn_allergens)}."
     if ref_hint:
         profile_line += ref_hint
+    if weather_hint:
+        profile_line += (
+            f" Current context: {weather_hint}. Use it only when you suggest food or dishes. "
+            "Never put a time or weather note in a greeting, thanks or friendly reply."
+        )
     stated_cap = _stated_cap(message)
     if stated_cap is not None:
         session["budget_cap"] = stated_cap
@@ -719,6 +732,7 @@ async def run_llm_agent(
     final_text = ""
     preview: dict | None = None
     order: dict | None = None
+    swap_offered = False
     tool_counts: dict[str, int] = {}
     seen_calls: set[str] = set()
 
@@ -866,6 +880,7 @@ async def run_llm_agent(
                             'Reply "swap" to replace your cart, or "no" to keep it.'
                         )
                         final_text = result_text
+                        swap_offered = True
                         abort_turn = True
             if ok and name in ("add_to_cart", "preview_order"):
                 refusal = await refusal_needed()
@@ -1107,4 +1122,23 @@ async def run_llm_agent(
         fallback["usage"] = usage
         return fallback
 
+    # A conversational turn (small talk, a greeting, a simple question) used no
+    # tools, so it must not get a time/weather note at the end.
+    conversational = not trace
+    if weather_hint and final_text and not preview and not order and not swap_offered and not conversational:
+        # Do not repeat the hint when the reply already names the time or weather.
+        filler = {"it", "is", "a", "the", "and", "or", "so", "well", "fits", "outside", "in", "on", "at", "to", "for"}
+        hint_words = [w for w in re.findall(r"[a-z]+", weather_hint.lower()) if w not in filler and len(w) > 3]
+        low = (final_text or "").lower()
+        already = bool(hint_words) and any(w in low for w in hint_words)
+        if not already:
+            # Also avoid duplicating when the reply already says "right now" or
+            # names a time-of-day phrase.
+            if "right now" in low:
+                already = True
+            for tod_phrase in ("breakfast time", "lunch time", "snack time", "dinner time", "late night", "late at night"):
+                if tod_phrase in low:
+                    already = True
+        if not already:
+            final_text = (final_text or "").rstrip() + "\n\nRight now: " + weather_hint.capitalize() + "."
     return {"reply": final_text or "Done.", "tool_calls": trace, "preview": preview, "order": order, "usage": usage}

@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from mcp.server.transport_security import TransportSecuritySettings
 
 from . import commerce, config
+from . import weather
 from .agent.genie import get_or_create_session, handle_chat
 from .auth import bearer_from_header, hash_password, public_user, sign_token, user_from_token, verify_password
 from .commerce import (
@@ -501,6 +502,21 @@ async def healthz():
         "users": len(db()["users"]),
         "llm": bool(enabled),
     }
+
+
+@app.get("/api/weather")
+async def weather_now(request: Request):
+    user = _optional_user(request)
+    if user:
+        profile = user["profile"]
+    else:
+        city = request.query_params.get("city")
+        c = commerce.sanitize_city(city) if city else "Bengaluru"
+        if c not in config.CITY_CENTERS:
+            c = "Bengaluru"
+        center = config.CITY_CENTERS[c]
+        profile = {"city": c, "lat": center["lat"], "lng": center["lng"]}
+    return weather.context_for_profile(profile)
 
 
 # ---------------------------------------------------------------------------
