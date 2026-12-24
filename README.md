@@ -8,9 +8,9 @@ Twiggy Genie is a food-delivery stack for Twiggy (6 Indian cities), written in *
 
 ![Genie web app with chat, tool calls, live cart and order tracking](docs/screenshots/genie.png)
 
-- Stack: Python 3.12+ (tested on 3.14), FastAPI + Uvicorn, official Python MCP SDK (`mcp`), Pydantic, httpx, file-backed JSON store with an optional Postgres mirror, vanilla JS web client. It runs with no database (the file copy) and keeps users and orders across restarts when `DATABASE_URL` is set.
+- Stack: Python 3.12+ (tested on 3.14), FastAPI + Uvicorn, official Python MCP SDK (`mcp`), Pydantic, httpx, file-backed JSON store with a Postgres mirror, vanilla JS web client. It runs with no database (the file copy) and keeps users and orders across restarts when `DATABASE_URL` is set.
 
-- **Live demo:** https://twiggy-genie-1qbe.onrender.com — Render free plan, so it sleeps when idle and the first load takes about 50 seconds.
+- **Live demo:** https://twiggy-genie-1qbe.onrender.com — Render free plan, so it sleeps when idle and the first load takes about 50 seconds. It runs on Neon Postgres: accounts and orders survive restarts and redeploys. Check `GET /healthz`; it reports `"storage":"postgres"` when the database is in use and `"storage":"file"` when it is not.
 
 ---
 
@@ -20,7 +20,7 @@ Twiggy Genie is a food-delivery stack for Twiggy (6 Indian cities), written in *
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt     # Windows (use .venv/bin/python on macOS/Linux)
 .venv/Scripts/python -m app.server                          # http://127.0.0.1:8787  (Genie app + REST + MCP)
-.venv/Scripts/python -m pytest                              # 15 unit tests (guardrails, confirmation flow, lifecycle, isolation)
+.venv/Scripts/python -m pytest                              # 21 unit tests (guardrails, confirmation flow, lifecycle, isolation, storage)
 .venv/Scripts/python scripts/smoke_mcp.py                   # real MCP SDK client against the server (all 8 tools + traps)
 .venv/Scripts/python scripts/eval.py                        # 40 sample intents end to end (starts its own server on :8799)
 ```
@@ -227,9 +227,10 @@ Dataset quirks the eval surfaced (handled deliberately, not hidden):
 ## Tests and checks
 
 ```bash
-.venv/Scripts/python -m pytest          # 15 unit tests: allergens, diet, closed restaurant, single-restaurant cart,
+.venv/Scripts/python -m pytest          # 21 unit tests: allergens, diet, closed restaurant, single-restaurant cart,
                                         # confirmation required/single-use/cart-bound/expiry/owner, >₹2000, lifecycle,
-                                        # cancel rules, user isolation, injection stripping, filters, preference memory
+                                        # cancel rules, user isolation, injection stripping, filters, preference memory,
+                                        # storage (file mode, Postgres row wins, first-run seed, mirror, no overwrite)
 .venv/Scripts/python scripts/smoke_mcp.py   # official MCP client: 401 without token, 8 tools + output schemas, traps,
                                             # confirmation flow, isolation, injection, cart-changed invalidation
 .venv/Scripts/python scripts/eval.py        # 40 intents end to end
@@ -263,7 +264,9 @@ docker run -p 8787:8787 -e HOST=0.0.0.0 -e AUTH_SECRET=change-me \
 - The image downloads the 68 MB Vosk speech model at build time, so the mic button works on the host too. `models/` stays out of git.
 - For browser clients from another origin, CORS is open by default.
 
-The live demo runs on Render from `render.yaml` with `DATABASE_URL` pointing at a free Neon Postgres. The free Render web service has no disk, so the database is what keeps accounts alive.
+The live demo runs on Render from `render.yaml` with `DATABASE_URL` pointing at a free Neon Postgres. The free Render web service has no disk, so the database is what keeps accounts alive. This is live and checked: `/healthz` returns `"storage":"postgres"` and accounts still exist after a restart.
+
+At boot the app loads the state row from Postgres. The file `data/db.json` is written on every change and is the fallback copy. If the load from Postgres fails, the app keeps serving from the file and does not write to Postgres, so an empty state cannot replace real users and orders.
 
 ## Environment variables
 
