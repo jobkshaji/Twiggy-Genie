@@ -29,14 +29,15 @@
 - The **commerce core** (`app/commerce.py`) is shared by the REST API and the MCP tools. Both paths call the same functions, so guardrails apply equally.
 - **Genie never imports commerce functions.** It connects to `http://127.0.0.1:$PORT/mcp` (or the request's own base URL) with a short-lived token signed for the user and calls the 8 tools through the official MCP Python client. The smoke test and eval use the same MCP client, so the MCP surface is exercised on every run.
 - The MCP Streamable HTTP app is mounted at `/` inside FastAPI (after all API routes) and wrapped in a small ASGI middleware that returns HTTP 401 for missing or invalid bearer tokens. `stateless_http=True` and `json_response=True` keep it simple to scale.
-- State is a single JSON document (`data/db.json`) written atomically (temp file + rename). The dataset is ~1 MB and read once at boot. This keeps local setup and tests dependency-free; swap `app/db.py` for SQLite/Postgres without touching commerce or MCP.
+- State is a single JSON document (`data/db.json`) written atomically (temp file + rename). When `DATABASE_URL` is set, the same document is mirrored into one Postgres row (`twiggy_state`), which is the source of truth at startup. A failed load is never overwritten. The dataset is ~1 MB and read once at boot. This keeps local setup and tests dependency-free; swap `app/db.py` for SQLite/Postgres without touching commerce or MCP.
 
 ## Files
 
 | File | Role |
 |---|---|
 | `app/config.py` | Env config, pricing/simulator constants, LLM provider selection, city centres |
-| `app/db.py` | JSON persistence, ids, timestamps |
+| `app/db.py` | state persistence: JSON file, plus a Postgres mirror when `DATABASE_URL` is set |
+| `app/pg.py` | optional Postgres store (one JSONB row) for hosts with no disk |
 | `app/auth.py` | scrypt password hashes, HMAC-SHA256 bearer tokens, user lookup |
 | `app/sanitize.py` | Prompt-injection stripping for restaurant descriptions |
 | `app/commerce.py` | Seed data, ETA, guardrails, cart, preview/confirmations, orders, simulator, SSE subscribers, usual-dish memory |
@@ -126,7 +127,7 @@ The LLM engine receives the same policy as a prompt, but steps 1, 2 and the guar
 
 ## Tradeoffs and next steps
 
-- JSON file storage is simple and portable but single-instance; move `app/db.py` to SQLite/Postgres for multi-instance deployment.
+- Storage is single-instance: one JSON file plus one Postgres row, last write wins. Multi-instance deployment needs per-row tables.
 - The rules planner is deterministic, cheap and fast, but its vocabulary is English and limited to the dataset's dishes/cuisines; the LLM path is the generalisation route (set a key; gates stay in code).
 - Sessions keep the last 60 messages in the JSON store; no cross-device resume beyond `/api/sessions/:id`.
 - The web client is dependency-free JS; a React/Next.js shell could reuse the same SSE contract.

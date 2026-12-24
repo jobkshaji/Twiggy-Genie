@@ -48,7 +48,7 @@ from .commerce import (
     view_cart,
 )
 from .config import CITY_CENTERS, DIETS
-from .db import db, new_id, now_iso, public_session, save
+from .db import db, new_id, now_iso, public_session, save, storage_mode
 from .mcp_server import mcp_server
 
 # ---------------------------------------------------------------------------
@@ -133,6 +133,10 @@ def _repair_profiles() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Load the state at boot (file, or Postgres when DATABASE_URL is set) so the
+    # first request and the health check do not wait for a sleeping database.
+    await asyncio.to_thread(db)
+    print(f"[storage] state loaded from {storage_mode()}", flush=True)
     _repair_profiles()
     async with mcp_server.session_manager.run():
         task = asyncio.create_task(simulator_loop())
@@ -508,6 +512,7 @@ async def healthz():
         "dishes": len(commerce.DISHES),
         "users": len(db()["users"]),
         "llm": bool(enabled),
+        "storage": storage_mode(),
     }
 
 

@@ -8,7 +8,9 @@ Twiggy Genie is a food-delivery stack for Twiggy (6 Indian cities), written in *
 
 ![Genie web app with chat, tool calls, live cart and order tracking](docs/screenshots/genie.png)
 
-- Stack: Python 3.12+ (tested on 3.14), FastAPI + Uvicorn, official Python MCP SDK (`mcp`), Pydantic, httpx, file-backed JSON store, vanilla JS web client. No external database or service is needed.
+- Stack: Python 3.12+ (tested on 3.14), FastAPI + Uvicorn, official Python MCP SDK (`mcp`), Pydantic, httpx, file-backed JSON store with an optional Postgres mirror, vanilla JS web client. It runs with no database (the file copy) and keeps users and orders across restarts when `DATABASE_URL` is set.
+
+- **Live demo:** https://twiggy-genie-1qbe.onrender.com — Render free plan, so it sleeps when idle and the first load takes about 50 seconds.
 
 ---
 
@@ -255,22 +257,24 @@ docker run -p 8787:8787 -e HOST=0.0.0.0 -e AUTH_SECRET=change-me \
 `render.yaml` is included for a one-click Render Docker web service. Any host that runs a container works (Render, Railway, Fly.io, a VM):
 
 - Set `HOST=0.0.0.0`, `PORT` (host-provided or 8787), `AUTH_SECRET` (long random string), `DATA_DIR=/app/data`.
-- Attach a persistent disk at `/app/data` (database is `data/db.json`; seed data ships in the image). Without a disk the app still works, but users/orders reset on redeploy.
+- Set `DATABASE_URL` to a Postgres connection string to keep users and orders across restarts. The app stores its state document in one row; `data/db.json` stays as a local copy. Without it the app still works, but users/orders reset on redeploy.
+- Or attach a persistent disk at `/app/data` (database is `data/db.json`; seed data ships in the image) when the host offers one.
 - Set one LLM key (optional) to switch Genie from the rules planner to the LLM agent.
 - The image downloads the 68 MB Vosk speech model at build time, so the mic button works on the host too. `models/` stays out of git.
 - For browser clients from another origin, CORS is open by default.
 
-Not deployed publicly from the build environment (no host account was available; Vercel has no persistent disk and its CLI was logged out). Use the Dockerfile or `render.yaml` with your own account.
+The live demo runs on Render from `render.yaml` with `DATABASE_URL` pointing at a free Neon Postgres. The free Render web service has no disk, so the database is what keeps accounts alive.
 
 ## Environment variables
 
-See `.env.example`. Main ones: `PORT`, `HOST`, `AUTH_SECRET`, `DATA_DIR`, `DB_FILE`, `DELIVERY_FEE`, `CONFIRMATION_TTL_MS`, `SIM_ACCEPT_MS`, `SIM_PREPARE_MS`, `SIM_OUT_MS`, `SIM_DELIVERED_MS`, `LLM_API_KEY` / `OPENROUTER_API_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_PRICE_IN_PER_M`, `LLM_PRICE_OUT_PER_M`.
+See `.env.example`. Main ones: `PORT`, `HOST`, `AUTH_SECRET`, `DATA_DIR`, `DB_FILE`, `DATABASE_URL`, `DELIVERY_FEE`, `CONFIRMATION_TTL_MS`, `SIM_ACCEPT_MS`, `SIM_PREPARE_MS`, `SIM_OUT_MS`, `SIM_DELIVERED_MS`, `LLM_API_KEY` / `OPENROUTER_API_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_PRICE_IN_PER_M`, `LLM_PRICE_OUT_PER_M`.
 
 ## Repository layout
 
 ```
 app/config.py          env config, pricing/simulator constants, LLM provider selection
-app/db.py              JSON persistence, ids, timestamps
+app/db.py              state persistence: JSON file, plus Postgres mirror when DATABASE_URL is set
+app/pg.py              optional Postgres store (one JSONB row) for hosts with no disk
 app/auth.py            scrypt passwords, HMAC-SHA256 tokens
 app/sanitize.py        prompt-injection stripping for restaurant descriptions
 app/commerce.py        seed data, ETA, guardrails, cart, preview/confirmations, orders, simulator
