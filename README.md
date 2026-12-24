@@ -16,7 +16,7 @@ Stack: Python 3.12+ (tested on 3.14), FastAPI + Uvicorn, the official Python MCP
 
 - The demo runs on the Render free plan, so it sleeps when idle. The first load takes about 50 seconds.
 - **Use test data only.** This is a demo with no privacy or retention policy. Do not enter real personal details, addresses or passwords you use elsewhere. Accounts, profiles and orders are stored in the app database until they are deleted, and `POST /api/eval/token` is open on the live site.
-- It runs on Neon Postgres, so accounts and orders survive restarts and redeploys. `GET /healthz` shows `"storage":"postgres"`.
+- It runs on Neon Postgres, so accounts and orders survive restarts and redeploys.
 
 ![Genie web app with chat, tool calls, live cart and order tracking](docs/screenshots/genie.png)
 
