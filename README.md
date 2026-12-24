@@ -180,7 +180,7 @@ Prompt text in the agent also repeats these rules, but the tests above target th
 | Cost | ₹0 reported (no token prices configured) |
 | Engines | `llm:groq:openai/gpt-oss-20b` (no fallback needed) |
 
-Saved in `eval-results-llm-5.json`. Intents #1–#4 passed with the LLM (preview shown, yes → order placed; refusal and clarifying question behaved). Intent #5 (`order 10 paneer biryanis for the office`, Pune) failed: the model did not finish an add → preview → high-value-confirm flow in its step budget. The prompt was tuned afterwards (explicit bulk-order guidance), but the Groq key hit its daily cap (100 requests/day on the 120b model, used by earlier runs; the 20b model is a separate 100/day bucket), so a longer LLM run was not completed.
+This was an early local run. It is not kept in the repo. Intents #1–#4 passed with the LLM (preview shown, yes → order placed; refusal and clarifying question behaved). Intent #5 (`order 10 paneer biryanis for the office`, Pune) failed: the model did not finish an add → preview → high-value-confirm flow in its step budget. The prompt was tuned afterwards (explicit bulk-order guidance), but the Groq key hit its daily cap (100 requests/day on the 120b model, used by earlier runs; the 20b model is a separate 100/day bucket), so a longer LLM run was not completed.
 
 **LLM agent run (Inferway `qwen/qwen4-35b-a3b-uncensored`, all 40 sample intents, same harness):**
 
@@ -194,7 +194,7 @@ Saved in `eval-results-llm-5.json`. Intents #1–#4 passed with the LLM (preview
 | Cost | ₹0 reported (no token prices configured) |
 | Engines | `llm:openai-compatible:qwen/qwen4-35b-a3b-uncensored` (no fallback needed) |
 
-Saved in `eval-results-llm-40.json`. The 1.5M-token daily cap was enough for the full run. Main failure groups:
+This was an early local run. It is not kept in the repo. The 1.5M-token daily cap was enough for the full run. Main failure groups:
 
 - **Step cap hit** (8 calls, reply `"I need a moment to finish this. Please try again."`): #10, #12, #15, #17, #19, #20, #23, #31, #34, #38. The small model loops on search/menu and runs out of steps.
 - **Over budget** (model showed a preview above the user's cap and asked to swap instead of choosing a cheaper dish): #1 (₹368 > ₹300), #21 (₹366 > ₹350).
