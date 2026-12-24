@@ -7,6 +7,12 @@ ENV PYTHONUNBUFFERED=1
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Voice input model (68 MB). It is not in git, so fetch it at build time.
+RUN python -c "import os, urllib.request, zipfile; \
+    urllib.request.urlretrieve('https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip', '/tmp/vosk.zip'); \
+    zipfile.ZipFile('/tmp/vosk.zip').extractall('/app/models'); \
+    os.remove('/tmp/vosk.zip')"
+
 COPY app ./app
 COPY scripts ./scripts
 COPY tests ./tests

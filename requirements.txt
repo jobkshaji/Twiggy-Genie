@@ -5,3 +5,4 @@ httpx>=0.29,<1
 httpx2>=2.18,<3
 pytest>=9,<10
 pytest-asyncio>=1.5,<2
+vosk>=0.3.45,<1

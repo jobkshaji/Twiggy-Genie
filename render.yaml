@@ -11,6 +11,13 @@ services:
         generateValue: true
       - key: DATA_DIR
         value: /app/data
-      # Optional: add one LLM key to enable the LLM agent instead of the rules planner.
-      # - key: GEMINI_API_KEY
-      #   sync: false
+      # Free plan has no disk: users and orders reset on every deploy and restart.
+      # Fill these in the Render dashboard (values are not stored in git).
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: WEATHER_API_KEY
+        sync: false

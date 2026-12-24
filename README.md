@@ -257,6 +257,7 @@ docker run -p 8787:8787 -e HOST=0.0.0.0 -e AUTH_SECRET=change-me \
 - Set `HOST=0.0.0.0`, `PORT` (host-provided or 8787), `AUTH_SECRET` (long random string), `DATA_DIR=/app/data`.
 - Attach a persistent disk at `/app/data` (database is `data/db.json`; seed data ships in the image). Without a disk the app still works, but users/orders reset on redeploy.
 - Set one LLM key (optional) to switch Genie from the rules planner to the LLM agent.
+- The image downloads the 68 MB Vosk speech model at build time, so the mic button works on the host too. `models/` stays out of git.
 - For browser clients from another origin, CORS is open by default.
 
 Not deployed publicly from the build environment (no host account was available; Vercel has no persistent disk and its CLI was logged out). Use the Dockerfile or `render.yaml` with your own account.
