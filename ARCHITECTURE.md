@@ -53,6 +53,9 @@
 | `scripts/eval.py` | M6 eval harness |
 | `scripts/smoke_mcp.py` | Real MCP client smoke test |
 | `tests/test_commerce.py` | pytest unit tests |
+| `docs/MCP-API.md` | MCP tools, error codes, REST routes, test token |
+| `docs/EVALUATION.md` | eval harness, runs, failure groups, dataset quirks |
+| `docs/DEPLOYMENT.md` | Docker, Render, Postgres storage, health check |
 
 ## Data model
 

@@ -46,6 +46,13 @@ Open <http://127.0.0.1:8787>, sign up (city, diet, allergens, budget, address), 
 
 Then try `make it two`, `swap the paneer for something less spicy`, `yes`, `where is my order`.
 
+### Test logins
+
+There are no demo accounts. The user table starts empty.
+
+- **Web UI:** sign up with any test email and a password of 6 or more characters. The same form logs you in after that. Use test details only on the live demo.
+- **API or MCP:** `POST /api/eval/token` makes a fresh test user and returns a bearer token. These users have no password, so you cannot log in as them in the browser. See [docs/MCP-API.md](docs/MCP-API.md).
+
 Voice input is optional. To enable the mic button locally, download the speech model once (about 68 MB unpacked):
 
 ```bash
@@ -107,6 +114,27 @@ These are our own numbers on our sample intents. They are not an independent ben
 | Inferway `qwen/qwen4-35b-a3b-uncensored` | 40 | 24 (60%) | 16 | 5.42 | 18.6 s | Not estimated |
 
 "Not estimated" means no token prices were configured. The rules planner makes no LLM calls; the LLM runs used free tiers. The real failures, the dataset quirks and the full history are in [docs/EVALUATION.md](docs/EVALUATION.md).
+
+## Feature status
+
+| Area | Status |
+|---|---|
+| Commerce API: restaurants, menus, cart, orders, cancel, tracking | Done |
+| MCP server: 8 typed tools, bearer auth per user | Done |
+| Genie chat: streaming reply, tool-call trace, live cart, live order view | Done |
+| Guardrails: diet, allergens, restaurant open, one restaurant per order | Done |
+| LLM agent: budget cap, strict `yes`, high-value second confirmation | Written, but the high-value agent flow has no test |
+| Postgres storage | Done on the live demo |
+| Voice input (English, offline) | Optional, needs the speech model |
+| Weather and time-of-day suggestions | Optional, needs `WEATHER_API_KEY` |
+| Rate limiting, privacy policy, data deletion | Not built |
+| Payments, real restaurant dispatch, real tracking | Simulated only |
+
+## How AI was used
+
+- **In the product:** with an LLM key set, Genie calls an OpenAI-compatible model (`LLM_API_KEY` or a provider key). Without a key it uses the built-in rules planner. The eval runs used the models listed in [docs/EVALUATION.md](docs/EVALUATION.md).
+- **In development:** an AI coding assistant wrote and reviewed code and docs from the author's instructions. The author chose the design, ran the tests and the evals, and checked each change.
+- **Data:** the restaurant and dish data is synthetic. Orders, payments and tracking are simulated, not real.
 
 ## Security and known limits
 
